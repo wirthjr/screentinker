@@ -12,6 +12,7 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
 import android.widget.Button
 import android.widget.TextView
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import com.remotedisplay.player.admin.STPolicy
 import com.remotedisplay.player.service.PowerAccessibilityService
@@ -33,6 +34,7 @@ class OwnerAccessibilityActivity : AppCompatActivity() {
     private lateinit var statusPill: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         // Belt-and-suspenders: never show this on a non-managed device.
