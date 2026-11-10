@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.Signature
@@ -14,6 +15,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.remotedisplay.player.data.ServerConfig
 import okhttp3.OkHttpClient
@@ -87,9 +89,48 @@ class UpdateChecker(private val context: Context) {
                             intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                         else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_INTENT)
                         if (confirm != null) {
-                            confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            try { context.startActivity(confirm); Log.i(TAG, "Launched install confirmation") }
-                            catch (e: Exception) { Log.e(TAG, "Confirm launch failed: ${e.message}") }
+                            // Remediate Intent Redirection vulnerability (Google Play policy):
+                            // 1. Strip URI grant flags to avoid permission leakage
+                            confirm.flags = (confirm.flags and (
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                            ).inv()) or Intent.FLAG_ACTIVITY_NEW_TASK
+
+                            // 2. Validate destination component: ensure it points to the system / trusted
+                            // package installer and NOT an unexported/private component of our own app.
+                            val resolved = confirm.resolveActivity(context.packageManager)
+                            val isTrustedInstaller = if (resolved != null && resolved.packageName != context.packageName) {
+                                val appInfo = try {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        context.packageManager.getApplicationInfo(
+                                            resolved.packageName,
+                                            PackageManager.ApplicationInfoFlags.of(0)
+                                        )
+                                    } else {
+                                        @Suppress("DEPRECATION")
+                                        context.packageManager.getApplicationInfo(resolved.packageName, 0)
+                                    }
+                                } catch (_: Throwable) {
+                                    null
+                                }
+                                val isSystemApp = appInfo != null && (appInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0)
+                                val isKnownInstaller = resolved.packageName == "com.android.packageinstaller" ||
+                                    resolved.packageName == "com.google.android.packageinstaller"
+                                isSystemApp || isKnownInstaller
+                            } else {
+                                false
+                            }
+
+                            if (isTrustedInstaller) {
+                                try {
+                                    context.startActivity(confirm)
+                                    Log.i(TAG, "Launched install confirmation")
+                                } catch (e: Exception) {
+                                    Log.e(TAG, "Confirm launch failed: ${e.message}")
+                                }
+                            } else {
+                                Log.w(TAG, "Blocked unsafe intent redirection to: ${resolved?.packageName}")
+                            }
                         }
                     }
                     // Logcat only — NOT report(): these fire per attempt, and #139 keeps the
@@ -100,11 +141,12 @@ class UpdateChecker(private val context: Context) {
             }
         }
         val filter = IntentFilter("com.remotedisplay.player.INSTALL_COMPLETE")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("UnspecifiedRegisterReceiverFlag") context.registerReceiver(receiver, filter)
-        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         installReceiverRegistered = true
         installReceiver = receiver
     }
