@@ -61,6 +61,15 @@
     <h1>Emergency alerts on your screens</h1>
     <p class="lead">When the weather service issues a tornado watch or a flood warning for your area, your screens can show it straight away, without anyone touching the dashboard. You connect ScreenTinker to an official alert feed once. While a warning for your area is live, your screens show it instead of their playlist. When it ends, they go back by themselves.</p>
 
+    <div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;border-radius:10px;margin:28px 0">
+      <iframe style="position:absolute;top:0;left:0;width:100%;height:100%;border:0"
+        src="https://www.youtube-nocookie.com/embed/mHTkElLqKxs"
+        title="Digital Signage Emergency Alerts: Weather Warnings on Your Screens, Automatically (ScreenTinker)"
+        loading="lazy" allowfullscreen
+        allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"></iframe>
+    </div>
+
+
     <p>This guide covers where the alerts come from, how to add a feed, how to narrow it to your area and your screens, how to test it before a real emergency, and what the screens show. Alert feeds use CAP (the Common Alerting Protocol), the format weather services and civil protection agencies publish in.</p>
 
     <h2 id="before">Before you start</h2>
@@ -134,6 +143,7 @@
       <p>When a check fails, the card on the Emergency feeds page shows the error, and alerts already on screens stay there until their own end time. A slow agency server never takes a warning off your screens early.</p>
     </div>
     <p>Emergency feeds take over from schedules and from a screen's own playlist. If several of your feeds have live alerts for the same screen, the one with the most severe alert wins. If your organization uses head office (corporate) playlists, an emergency alert that head office activates outranks your feeds.</p>
+    <p>An alert also outranks a <strong>screen share</strong>. When an alert from a feed or from head office reaches a screen that someone is sharing to, the share is ended and the presenter is told it stopped because of an emergency alert. While the alert is live, that screen refuses new shares and hides its "share your screen" code and QR code. When the alert ends, the code comes back and the screen can be shared to again.</p>
 
     <h2 id="recent">Recent alerts</h2>
     <p><strong>Recent alerts</strong> on a feed's card opens a table of what the feed has carried in the last week, with the <strong>Area</strong>, when it runs <strong>Until</strong>, and its <strong>State</strong>: <strong>On screens</strong>, <strong>Not shown (filters or time)</strong>, <strong>Cancelled or replaced</strong> or <strong>No longer in the feed</strong>. Use it to answer "why didn't that warning show?" the morning after.</p>
@@ -253,6 +263,25 @@
       "url": "https://screentinker.com/guides/digital-signage-emergency-alerts.html#test"
     }
   ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "VideoObject",
+  "name": "Digital Signage Emergency Alerts: Weather Warnings on Your Screens, Automatically (ScreenTinker)",
+  "description": "Show official weather and civil protection warnings on your screens automatically, from the US National Weather Service, MeteoAlarm or any CAP feed.",
+  "thumbnailUrl": "https://i.ytimg.com/vi/mHTkElLqKxs/maxresdefault.jpg",
+  "uploadDate": "2026-11-06",
+  "embedUrl": "https://www.youtube-nocookie.com/embed/mHTkElLqKxs",
+  "publisher": {
+    "@type": "Organization",
+    "name": "ScreenTinker",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://screentinker.com/assets/icon-192.png"
+    }
+  }
 }
   </script>
 </body>

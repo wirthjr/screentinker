@@ -30,6 +30,11 @@
   var codeState = null; // last code payload, so the badge can come back after a share
   var lastLabels = {};
   var overlayEl = null;
+  // #845: an emergency/trigger overlay is on screen (the player calls suppress()). The shares stay
+  // connected but are hidden and silent, and the "share your screen" QR is off, until it clears.
+  // The server already ends shares and drops the code for alerts it knows about; this covers a
+  // trigger fired at the screen itself (HTTP/UDP), which the server never hears of.
+  var suppressed = false;
 
   function dbg(msg) { try { if (window.__stTalkDebug) console.log('[share] ' + msg); } catch (_) {} }
 
@@ -50,12 +55,13 @@
     var o = document.createElement('div');
     o.id = 'st-share-overlay';
     o.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;background:#000;z-index:2147483100;overflow:hidden';
+    if (suppressed) o.style.visibility = 'hidden';
     document.body.appendChild(o);
     overlayEl = o;
     return o;
   }
 
-  function buildTile(labels, sharedBy, guest) {
+  function buildTile(labels, sharedBy, guest, plain) {
     var t = document.createElement('div');
     t.className = 'st-share-tile';
     t.style.cssText = 'position:absolute;box-sizing:border-box;border:2px solid #000;background:#000;overflow:hidden;display:flex;align-items:center;justify-content:center';
@@ -77,6 +83,9 @@
     badge.style.cssText = 'position:absolute;left:1.2vw;bottom:1.2vw;padding:.45vw .9vw;border-radius:.5vw;background:rgba(15,23,42,.72);color:#fff;font:500 max(12px,1.05vw)/1.3 system-ui,sans-serif;max-width:80%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none';
     // textContent only: the name is whatever a guest typed.
     badge.textContent = fmt(labels.sharedBy || 'Shared by {name}', { name: sharedBy }) + (guest ? ' · ' + (labels.guest || 'guest') : '');
+    // A stream output's picture (not a person's screen) is the programme itself: nothing is written over it.
+    // (No words either: the dashboard's view of the screen draws the badge's text.)
+    if (plain) { badge.style.display = 'none'; badge.textContent = ''; wait.style.display = 'none'; }
     t.appendChild(v); t.appendChild(a); t.appendChild(wait); t.appendChild(badge);
     overlay().appendChild(t);
     return { tile: t, video: v, audio: a, wait: wait, badge: badge };
@@ -129,7 +138,7 @@
         // One tile: no frame, exactly as a single share always looked.
         s.tile.style.borderWidth = vis.length > 1 ? '2px' : '0';
       }
-      try { s.audio.muted = s.id !== sound; } catch (_) {}
+      try { s.audio.muted = suppressed || s.id !== sound; } catch (_) {}
     }
     try { paintCode(lastLabels); } catch (_) {}
   }
@@ -158,7 +167,7 @@
 
   function paintCode(labels) {
     var el = codeBadge();
-    if (!codeState || !codeState.code) { el.style.display = 'none'; el.removeAttribute('data-compact'); return; }
+    if (!codeState || !codeState.code || suppressed) { el.style.display = 'none'; el.removeAttribute('data-compact'); return; }
     var parts = el.__parts;
     var img = parts.img;
     var compact = order.length > 0;
@@ -230,7 +239,7 @@
       if (!this.isSupported()) { onState('unsupported', null, opts.sessionId); return; }
       // Never more than MAX_TILES: the oldest makes room (the server never sends more; this is the backstop).
       while (order.length >= MAX_TILES) teardown(sessions[order[0]], 'replaced');
-      var ui = buildTile(labels, opts.sharedBy || '', !!opts.guest);
+      var ui = buildTile(labels, opts.sharedBy || '', !!opts.guest, opts.plain === true);
       var s = { id: opts.sessionId, tile: ui.tile, video: ui.video, audio: ui.audio, wait: ui.wait, badge: ui.badge, labels: labels, onState: onState, stopped: false, pending: [], startedAt: Date.now() };
       sessions[s.id] = s;
       order.push(s.id);
@@ -336,6 +345,7 @@
     // What is on screen, for the remote viewer's capture: the visible tiles, in fractions of the
     // screen, each with its video (if any frames yet), its label and its "connecting" line.
     tilesOnScreen: function () {
+      if (suppressed) return [];   // #845: the remote view shows the alert, as the screen does
       var vis = visibleIds();
       var o = overlayEl;
       var portrait = !!(o && o.clientHeight > o.clientWidth);
@@ -351,6 +361,19 @@
       }
       return out;
     },
+
+    // #845: hide (true) or bring back (false) every share and the code, for an alert on screen.
+    // Idempotent; sessions keep running underneath, so a share comes back intact afterwards.
+    suppress: function (on) {
+      on = !!on;
+      if (on === suppressed) return;
+      suppressed = on;
+      try { if (overlayEl) overlayEl.style.visibility = on ? 'hidden' : ''; } catch (_) {}
+      for (var i = 0; i < order.length; i++) { try { sessions[order[i]].audio.muted = true; } catch (_) {} }
+      try { relayout(); } catch (_) {}
+      try { paintCode(lastLabels); } catch (_) {}
+    },
+    suppressed: function () { return suppressed; },
 
     // The meeting-room code. payload: { code, url, qr } or { code: null } to hide it.
     showCode: function (payload, labels) {

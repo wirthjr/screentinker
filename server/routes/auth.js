@@ -1,5 +1,8 @@
 const express = require('express');
 const router = express.Router();
+// Anyone can call these, and every handler below lowercases, trims or hashes these fields: a
+// number or an object in one of them was an unhandled TypeError. Refused up front instead.
+router.use(require('../lib/api-errors').textFields(['email', 'password', 'current_password', 'name', 'token', 'mfa_token']));
 const bcrypt = require('bcryptjs');
 const { v4: uuidv4 } = require('uuid');
 const { db } = require('../db/database');
@@ -32,7 +35,18 @@ const passkeys = require('../lib/passkeys');
 // returned (idempotent). When allowCreate is false and the user has no
 // membership, returns null - the caller is created org-less and an admin /
 // operator assigns them to a workspace afterward.
-function ensureDefaultOrgForUser(user, { allowCreate = true } = {}) {
+/** Is there an unexpired workspace invite for this address? (Matched case-insensitively, as accept-invite does.) */
+function hasPendingInvite(email) {
+  if (!email) return false;
+  try {
+    // Joined to workspaces: an invite to a workspace since deleted is no invite (and /my-invites
+    // could not show it, leaving the person workspace-less with nothing on screen to explain why).
+    return !!db.prepare(`SELECT 1 FROM workspace_invites i JOIN workspaces w ON w.id = i.workspace_id
+                          WHERE lower(i.email) = lower(?) AND i.expires_at > strftime('%s','now') LIMIT 1`).get(String(email));
+  } catch { return false; }
+}
+
+function ensureDefaultOrgForUser(user, { allowCreate = true, ignoreInvites = false } = {}) {
   const existing = db.prepare(`
     SELECT w.id FROM workspaces w
     JOIN workspace_members wm ON wm.workspace_id = w.id
@@ -41,6 +55,14 @@ function ensureDefaultOrgForUser(user, { allowCreate = true } = {}) {
   `).get(user.id);
   if (existing) return existing.id;
   if (!allowCreate) return null;
+  // Someone who was INVITED is joining a team, not starting one: no organization of their own. The
+  // dashboard accepts the invite straight after sign-in (app.js consumeAcceptInvite), which is where
+  // their workspace comes from. A personal one beside it was never wanted. (This is about where they
+  // land, not trials: the trial is per account either way, and lib/trial-screens.js counts re-used
+  // screens per workspace for that reason.)
+  // "Create my own workspace" on the no-workspace screen passes ignoreInvites: an invite must never
+  // be a way to keep someone OUT (anyone can invite any address).
+  if (!ignoreInvites && hasPendingInvite(user.email)) return null;
 
   // No memberships -> mint a fresh org and Default workspace owned by user.
   const orgId = uuidv4();
@@ -200,6 +222,9 @@ router.post('/register', (req, res) => {
   const createOrgForUser = isFirstUser
     || (createOrg !== undefined ? !!createOrg : config.autoCreateOrgOnSignup);
   const workspaceId = ensureDefaultOrgForUser(user, { allowCreate: createOrgForUser });
+  // The sign-in routes sit outside the request logger, so an account's own events are written
+  // here, one row each, never with a password, code or token in it.
+  logActivity(user.id, 'auth:registered', null, null, getClientIp(req), workspaceId || null);
 
   // Welcome + admin-notify emails (hosted instance only, idempotent, async).
   sendSignupEmails(user, req);
@@ -235,17 +260,29 @@ router.post('/register', (req, res) => {
  * - ui_mode / onboarded_at: per-account, server-side (a new browser keeps both).
  * Any failure degrades to the 2.x shape rather than failing /me.
  */
-function accountSummary(userId) {
+function accountSummary(userId, workspaceId) {
   const out = { self_hosted: config.selfHosted, ui_mode: 'advanced', onboarded_at: null,
     sponsor_prompt: false };
   try {
     const row = db.prepare('SELECT ui_mode, onboarded_at, subscription_status, created_at FROM users WHERE id = ?').get(userId);
     if (!row) return out; // support / recovery identities: full menu, no guide, no billing facts
-    out.ui_mode = row.ui_mode === 'simple' ? 'simple' : 'advanced';
+    // Language and theme, read separately so an install still missing the columns keeps working.
+    try {
+      Object.assign(out, require('../lib/account-prefs').readPrefs(db.prepare('SELECT language, theme FROM users WHERE id = ?').get(userId)));
+    } catch (_) { /* columns absent: the browser's own choice stands */ }
+    // 'broadcast' is the full dashboard with the vision mixer as its home (views/mixer.js).
+    // Broadcast (the vision mixer and everything on it) exists on self-hosted instances only.
+    out.ui_mode = row.ui_mode === 'simple' ? 'simple' : (row.ui_mode === 'broadcast' && config.selfHosted ? 'broadcast' : 'advanced');
     out.onboarded_at = row.onboarded_at || null;
     out.sponsor_prompt = sponsorEligible(row.created_at);
     out.subscription_status = row.subscription_status || null;
-    const plan = require('../middleware/subscription').getUserPlan(userId);
+    // Whose plan the shell talks about: the person's own, or (limits per organization) the plan of
+    // the organization they are working in. A member with a trial of their own, working in an
+    // organization on a paid plan, was shown "Pro trial: 14 days left" over that organization.
+    const limits = require('../middleware/subscription');
+    const subject = limits.limitSubject(userId, workspaceId);
+    const plan = limits.subjectPlan(subject);
+    if (plan && subject.scope === 'org') out.subscription_status = plan.subscription_status || null;
     if (plan) {
       out.plan_name = plan.plan_display_name || plan.plan_name || null;
       out.plan_limits = { max_devices: plan.max_devices, max_storage_mb: plan.max_storage_mb };
@@ -520,7 +557,8 @@ function ensureVerificationEmail(user, req) {
 // The emailed link lands here (GET, unauthenticated — the user isn't logged in yet). We flip
 // the flag and redirect into the app with a flash flag, so there's no separate frontend route.
 router.get('/verify-email', (req, res) => {
-  const ok = emailVerify.consume(req.query.token);
+  const ok = emailVerify.consume(req.query.token);   // the user id, once; null for a used or unknown link
+  if (ok) logActivity(ok, 'auth:email_verified', null, null, getClientIp(req));
   return res.redirect(ok ? '/app#/login?verified=1' : '/app#/login?verify_error=1');
 });
 
@@ -766,6 +804,7 @@ router.post('/totp/enable', requireAuth, (req, res) => {
     .run(step, req.user.id);
   // 3.0: sessions that never passed the second factor end now; this one carries on with a new token.
   bumpTokenVersion(req.user.id);
+  logActivity(req.user.id, 'auth:totp_enabled', null, null, getClientIp(req));
   res.json({ enabled: true, recovery_codes: resetRecoveryCodes(req.user.id), token: generateToken(req.user, req.jwtWorkspaceId || null, { authTime: req.authTime }) }); // shown ONCE
 });
 
@@ -782,6 +821,7 @@ router.post('/totp/disable', requireAuth, (req, res) => {
     db.prepare('DELETE FROM totp_recovery_codes WHERE user_id = ?').run(req.user.id);
   })();
   bumpTokenVersion(req.user.id); // 3.0: see /totp/enable
+  logActivity(req.user.id, 'auth:totp_disabled', null, null, getClientIp(req));
   res.json({ enabled: false, token: generateToken(req.user, req.jwtWorkspaceId || null, { authTime: req.authTime }) });
 });
 
@@ -792,7 +832,9 @@ router.post('/totp/recovery-codes/regenerate', requireAuth, (req, res) => {
   const step = totp.verifyCode(req.body.code, totp.decryptSecret(u.totp_secret_enc), u.totp_last_step);
   if (!step) return res.status(400).json({ error: 'Invalid code' });
   db.prepare('UPDATE users SET totp_last_step = ? WHERE id = ?').run(step, req.user.id);
-  res.json({ recovery_codes: resetRecoveryCodes(req.user.id) });
+  const freshCodes = resetRecoveryCodes(req.user.id);
+  logActivity(req.user.id, 'auth:totp_recovery_codes_regenerated', null, null, getClientIp(req));
+  res.json({ recovery_codes: freshCodes });
 });
 
 // Second login step: exchange an mfa_pending token + a code (TOTP or recovery) for a
@@ -935,7 +977,7 @@ router.get('/me', requireAuth, resolveTenancy, (req, res) => {
     // owner_plan_id: plans belong to the person who pays, the org owner. A workspace admin invited
     // into an Enterprise organization has a plan of their own (often free), so a check on their
     // plan alone hid Enterprise features such as white-label branding from them.
-    ? db.prepare(`SELECT o.id, o.name, COALESCE(o.widget_sandbox_isolation_disabled, 0) AS widget_sandbox_isolation_disabled, COALESCE(o.live_field_patch, 0) AS live_field_patch, COALESCE(o.pdf_max_edge, 1920) AS pdf_max_edge, u.plan_id AS owner_plan_id
+    ? db.prepare(`SELECT o.id, o.name, COALESCE(o.widget_sandbox_isolation_disabled, 0) AS widget_sandbox_isolation_disabled, COALESCE(o.live_field_patch, 0) AS live_field_patch, COALESCE(o.pdf_max_edge, 1920) AS pdf_max_edge, ${require('../middleware/subscription').billingSource() === 'org' ? 'o.plan_id' : 'u.plan_id'} AS owner_plan_id
         FROM organizations o LEFT JOIN users u ON u.id = o.owner_user_id WHERE o.id = ?`).get(req.organizationId)
     : null;
 
@@ -947,7 +989,7 @@ router.get('/me', requireAuth, resolveTenancy, (req, res) => {
     hide_billing: config.hideBilling, // #116: client hides the Subscription nav + guards #/billing
     // 3.0: everything the app shell needs to pick a menu, a first-run route and a trial banner,
     // without a second request. See accountSummary().
-    ...accountSummary(req.user.id),
+    ...accountSummary(req.user.id, req.workspaceId),
     // #329: same idea as hide_billing above — a capability the client cannot infer without asking.
     // `enroll` decides whether the Servers nav appears (the honest "is this node part of a mesh in
     // any way?"); `hub` gates the aggregate reads (/mesh/orgs, /alerts, /uptime, /devices), which
@@ -967,6 +1009,44 @@ router.get('/me', requireAuth, resolveTenancy, (req, res) => {
     acting_as: req.actingAs,
     accessible_workspaces: accessible,
   });
+});
+
+/*
+ * The no-workspace screen (frontend views/no-workspace.js). An invited signup gets no workspace of its
+ * own (ensureDefaultOrgForUser), and the dashboard normally accepts the invite straight after sign-in
+ * from the link it was opened with. These two cover every other way in: the invite opened in another
+ * browser, or one the person never asked for.
+ *   GET  /my-invites      the unexpired invites addressed to this account's email, to accept from here.
+ *   POST /own-workspace   "Create my own workspace instead", wherever signups get one at all.
+ */
+router.get('/my-invites', requireAuth, (req, res) => {
+  let invites = [];
+  // An invite id is what accept-invite needs, and until now it was only ever in the emailed link. So
+  // list them only to an account that has PROVED it owns the address: a self-hosted server issues a
+  // session before verification, and anyone can register any address.
+  const me = db.prepare('SELECT email_verified, email_proven FROM users WHERE id = ?').get(req.user.id);
+  if (!me || me.email_verified === 0) return res.json({ invites, can_create_own: !!config.autoCreateOrgOnSignup, verify_required: !!me });
+  // An account an administrator created is verified (no banner) without its owner ever having
+  // shown they hold the address: the administrator set the password. The emailed invite link still
+  // works for the real owner; the list is simply not offered until a mailed link has been used.
+  if (me.email_proven === 0) return res.json({ invites, can_create_own: !!config.autoCreateOrgOnSignup, proof_required: true });
+  try {
+    invites = db.prepare(`SELECT i.id, i.role, i.expires_at, w.name AS workspace_name, o.name AS organization_name, u.email AS invited_by_email
+                            FROM workspace_invites i JOIN workspaces w ON w.id = i.workspace_id
+                            LEFT JOIN organizations o ON o.id = w.organization_id LEFT JOIN users u ON u.id = i.invited_by
+                           WHERE lower(i.email) = lower(?) AND i.expires_at > strftime('%s','now')
+                           ORDER BY i.created_at DESC`).all(String(req.user.email || ''));
+  } catch { /* no invites table: nothing to list */ }
+  res.json({ invites, can_create_own: !!config.autoCreateOrgOnSignup });
+});
+
+router.post('/own-workspace', requireAuth, (req, res) => {
+  if (!config.autoCreateOrgOnSignup) return res.status(403).json({ error: 'Ask your administrator to add you to a workspace.' });
+  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+  if (!user) return res.status(404).json({ error: 'Account not found' });
+  const workspaceId = ensureDefaultOrgForUser(user, { allowCreate: true, ignoreInvites: true });
+  const token = generateToken(req.user, workspaceId, { authTime: req.authTime });
+  res.json({ token, current_workspace_id: workspaceId });
 });
 
 // Switch the active workspace. Validates the user has access (direct
@@ -998,12 +1078,48 @@ router.post('/switch-workspace', requireAuth, (req, res) => {
 // Update current user
 router.put('/me', requireAuth, (req, res) => {
   const { name, password, current_password, email_alerts, ui_mode, onboarded } = req.body;
+  /*
+   * ⚠️ A password change is checked IN FULL before anything else in this request is written.
+   * The preference and name updates below used to run first, so a request with a wrong
+   * current_password was refused with 401 and had still changed the account.
+   */
+  if (password) {
+    if (password.length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });
+    const row = db.prepare('SELECT password_hash, auth_provider FROM users WHERE id = ?').get(req.user.id);
+    if (!row) return res.status(404).json({ error: 'User not found' });
+    if (row.auth_provider !== 'local') {
+      return res.status(400).json({ error: `Your account signs in via ${row.auth_provider}. Manage your password there.` });
+    }
+    if (row.password_hash) {
+      /*
+       * GHSA-rvxj 12.1: the same per-account lockout as login and account deletion. ⚠️ WHY: a
+       * stolen session could otherwise guess current_password here without limit and, on a hit,
+       * set a new one: a session theft turned into an account takeover. Checked BEFORE bcrypt, so
+       * a locked account says nothing about whether the guess was right (see the login comment).
+       */
+      if (loginLockout.isLocked(req.user.id)) return res.status(429).json({ error: 'Too many attempts. Try again later.' });
+      if (!current_password || !bcrypt.compareSync(current_password, row.password_hash)) {
+        loginLockout.recordFailure(req.user.id);
+        return res.status(401).json({ error: 'Current password is incorrect' });
+      }
+      loginLockout.reset(req.user.id);
+    }
+  }
   // 3.0 preferences. Validated narrowly: anything else is ignored, not stored.
-  if (ui_mode === 'simple' || ui_mode === 'advanced') {
+  if (ui_mode === 'simple' || ui_mode === 'advanced' || (ui_mode === 'broadcast' && config.selfHosted)) {
     db.prepare("UPDATE users SET ui_mode = ?, updated_at = strftime('%s','now') WHERE id = ?").run(ui_mode, req.user.id);
   }
   if (onboarded === true) {
     db.prepare("UPDATE users SET onboarded_at = COALESCE(onboarded_at, strftime('%s','now')) WHERE id = ?").run(req.user.id);
+  }
+  // Dashboard language and theme follow the account (lib/account-prefs.js). Unknown values are
+  // ignored; null or '' clears the choice so the browser's own one stands again.
+  {
+    const prefs = require('../lib/account-prefs');
+    const lang = prefs.pickLanguage(req.body.language);
+    const theme = prefs.pickTheme(req.body.theme);
+    if (lang.set) db.prepare("UPDATE users SET language = ?, updated_at = strftime('%s','now') WHERE id = ?").run(lang.value, req.user.id);
+    if (theme.set) db.prepare("UPDATE users SET theme = ?, updated_at = strftime('%s','now') WHERE id = ?").run(theme.value, req.user.id);
   }
   let freshToken = null;
   if (name) {
@@ -1015,17 +1131,6 @@ router.put('/me', requireAuth, (req, res) => {
       .run(email_alerts ? 1 : 0, req.user.id);
   }
   if (password) {
-    if (password.length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });
-    const row = db.prepare('SELECT password_hash, auth_provider FROM users WHERE id = ?').get(req.user.id);
-    if (!row) return res.status(404).json({ error: 'User not found' });
-    if (row.auth_provider !== 'local') {
-      return res.status(400).json({ error: `Your account signs in via ${row.auth_provider}. Manage your password there.` });
-    }
-    if (row.password_hash) {
-      if (!current_password || !bcrypt.compareSync(current_password, row.password_hash)) {
-        return res.status(401).json({ error: 'Current password is incorrect' });
-      }
-    }
     const hash = bcrypt.hashSync(password, 10);
     // #10: a successful password change clears must_change_password, releasing
     // the first-login change-password gate.
@@ -1035,6 +1140,7 @@ router.put('/me', requireAuth, (req, res) => {
     // `token` when present) so changing your password does not sign you out of the tab you did it in.
     bumpTokenVersion(req.user.id);
     freshToken = generateToken(req.user, req.jwtWorkspaceId || null, { authTime: req.authTime });
+    logActivity(req.user.id, 'auth:password_changed', null, null, getClientIp(req));
   }
   // ui_mode / onboarded_at are read back through GET /me (accountSummary), not here, so this keeps
   // the 2.x column list and works on any users table that has them.
@@ -1416,6 +1522,8 @@ router.post('/accept-invite/:inviteId', requireAuth, (req, res) => {
 
   // Stamp workspaceId so activityLogger captures tenant attribution.
   req.workspaceId = ws.id;
+  logActivity(req.user.id, 'workspace:invite_accepted',
+    `${ws.name} as ${existing ? existing.role + ' (already a member)' : invite.role}`, null, getClientIp(req), ws.id);
 
   res.json({
     workspace_id: ws.id,

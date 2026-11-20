@@ -317,6 +317,16 @@ function emitToDeviceWorkspace(dashboardNs, deviceId, event, payload) {
   emitToWorkspace(dashboardNs, deviceRoom(deviceId), event, payload);
 }
 
+/*
+ * ⚠️ dashboard:shell-result and dashboard:device-log are NOT workspace broadcasts: they go only to
+ * the sockets that could have run the shell themselves (ws/dashboardSocket.js emitToShellUsers —
+ * see there for why). Required lazily: dashboardSocket requires this module.
+ */
+function emitToShellUsers(dashboardNs, deviceId, event, payload) {
+  if (!dashboardNs) return;
+  require('./dashboardSocket').emitToShellUsers(dashboardNs, deviceId, event, payload);
+}
+
 // In-memory store for latest screenshot per device (avoids disk writes during streaming)
 let lastScreenshots = {};
 
@@ -635,7 +645,7 @@ function refreshWidgetRevs(assignments, deviceId = null) {
       else if (a.widget_media) delete a.widget_media;
       // A cloud document is framed same-origin too: Google's embed breaks in an opaque origin, and its
       // render document runs no script at all (lib/cloud-docs.js, enforced by its CSP).
-      a.widget_allow_same_origin = Number(facts.same_origin || 0) === 1 || facts.widget_type === 'cloud-doc';
+      a.widget_allow_same_origin = (config.selfHosted && Number(facts.same_origin || 0) === 1) || facts.widget_type === 'cloud-doc';
       // #473: an interactive webpage is configured by its widget_config ON THE PLAYER (start URL,
       // idle timeout, allowed domains), so the config must be as fresh as the rev that tells the
       // player to remount — otherwise an edit reloads the page with the settings from the last
@@ -648,6 +658,11 @@ function refreshWidgetRevs(assignments, deviceId = null) {
       // payload carried the old settings. Live, like every other widget's content, so an edit needs
       // no re-publish. An edit saved as a draft (approval on) is in draft_config, not here.
       else if (a.widget_type === 'transition' && facts.widget_type === 'transition' && typeof facts.config === 'string') a.widget_config = facts.config;
+      // A "Now serving" widget on a Roku: the Roku shows a still of it, so it cannot run the page's
+      // chime and plays the chime itself, reading `chime` / `chime_volume` from widget_config
+      // (roku/source/lib/queuechime.brs). Live for the same reason: switching the chime on after
+      // publishing must reach the screen.
+      else if (facts.widget_type === 'queue' && typeof facts.config === 'string') a.widget_config = facts.config;
     } catch (_) { /* keep published */ }
   }
 }
@@ -818,7 +833,7 @@ function buildPlaylistPayloadUnchecked(deviceId, opts = {}) {
    * query.
    */
   const device = db.prepare(`SELECT r.playlist_id AS playlist_id, r.source AS playlist_source,
-      r.layout_id AS layout_id, d.orientation, d.background_color, d.wall_id, d.timezone, d.reported_timezone,
+      r.layout_id AS layout_id, d.orientation, d.background_color, d.native_video, d.wall_id, d.timezone, d.reported_timezone,
       d.triggers_accept_http, d.triggers_accept_udp, d.trigger_secret, d.trigger_http_port,
       d.trigger_udp_port, d.trigger_multicast_group, d.trigger_clear_all_token,
       d.local_api_enabled, d.local_api_secret,
@@ -1168,6 +1183,9 @@ function buildPlaylistPayloadUnchecked(deviceId, opts = {}) {
         screen_rect: screenRect,
         player_rect: playerRect,
         is_leader: wall.leader_device_id === deviceId,
+        // The leader's id, so a follower can check the server-stamped sender of a wall:sync against
+        // it (the server already refuses a sync from anyone else). Additive: is_leader stays.
+        leader_device_id: wall.leader_device_id || null,
         // #236: how far this panel's own image has to be turned to come out upright on the wall.
         // Normalised here so a junk column value can never reach a player and stand one panel of a
         // live wall on its side — a bad rotation degrades to "as drawn", not to "sideways".
@@ -1293,7 +1311,7 @@ function buildPlaylistPayloadUnchecked(deviceId, opts = {}) {
   if (bgPlaylistId && require('../lib/corporate/schema-probe').hasColumn(db, 'playlists', 'published_background_color')) {
     playlistBg = (db.prepare('SELECT published_background_color FROM playlists WHERE id = ?').get(bgPlaylistId) || {}).published_background_color || null;
   }
-  const assembled = assemblePayload({ assignments, layout, orientation: device?.orientation || 'landscape', background_color: playlistBg || device?.background_color || null, workspace_id: device?.workspace_id || null, wall_config, group_sync, timezone, triggers, trigger_config, local_api, playback_order, default_content, power_schedule, endpoints: deviceEndpoints });
+  const assembled = assemblePayload({ assignments, layout, orientation: device?.orientation || 'landscape', background_color: playlistBg || device?.background_color || null, workspace_id: device?.workspace_id || null, wall_config, group_sync, timezone, triggers, trigger_config, local_api, playback_order, default_content, power_schedule, endpoints: deviceEndpoints, native_video: !!(device && device.native_video) });
   /*
    * A last-playlist cache is not offline scheduling: it cannot select a
    * playlist that has not become active yet, and it inevitably resurrects
@@ -1358,9 +1376,18 @@ function buildPlaylistPayloadUnchecked(deviceId, opts = {}) {
           } else {
             const inputRevision = crypto.createHash('sha256').update(JSON.stringify(inputs)).digest('hex');
             const publicationRevision = offlineStateRevision(row.workspace_id);
+            /*
+             * ⚠️ The payloads carry stamped file_urls, and on object storage those are presigned
+             * (lib/storage/locations.js presignStable: stable for a window of TTL/3, valid ~1h at
+             * most). With no time in the key a hit could hand out URLs signed hours ago, so a plan's
+             * future states pointed at dead links. Bucket on the SAME window presignStable signs on:
+             * a hit is then byte-identical to a fresh build, and a new window rebuilds.
+             */
+            const presignWindowSec = Math.max(60, Math.floor(require('../lib/storage').presignTtl() / 3));
+            const presignBucket = Math.floor(Date.now() / 1000 / presignWindowSec);
             const stateRows = [];
             for (const [stateKey, schedule] of requestedStates) {
-              const cacheKey = `${planKey}|${inputRevision}|${publicationRevision}|${stateKey}`;
+              const cacheKey = `${planKey}|${inputRevision}|${publicationRevision}|${presignBucket}|${stateKey}`;
               stateRows.push(cachedOfflineState(cacheKey, () => {
                 const resolved = simulator.resolveFromInputs(inputs, schedule
                   ? { playlist_id: schedule.playlist_id || null, layout_id: schedule.layout_id || null }
@@ -1579,7 +1606,7 @@ function perOriginShaderSources(items, deviceWs) {
   return Object.keys(out).length ? out : null;
 }
 
-function assemblePayload({ assignments, layout, orientation, background_color, workspace_id, wall_config, group_sync, timezone, triggers, trigger_config, local_api, playback_order, default_content, power_schedule, endpoints }) {
+function assemblePayload({ assignments, layout, orientation, background_color, workspace_id, wall_config, group_sync, timezone, triggers, trigger_config, local_api, playback_order, default_content, power_schedule, endpoints, native_video }) {
   let a = Array.isArray(assignments) ? assignments : [];
   /*
    * ⚠️ PER-ORIGIN, for corporate payloads. An item tagged __origin_ws (head office's content on a
@@ -1611,6 +1638,11 @@ function assemblePayload({ assignments, layout, orientation, background_color, w
     assignments: a,
     layout: layout || null,
     orientation: orientation || 'landscape',
+    // Android: full-screen video on the hardware plane (NativeVideoPlane.kt). Top-level like
+    // orientation so toggling it never restarts playback; other players ignore it. Sent ONLY when
+    // on: a screen that never opted in gets a byte-identical payload to the previous release
+    // (playlist-layout / device-simulate-equivalence pin that), and the player reads absent as off.
+    ...(native_video ? { native_video: true } : {}),
     // #325: null means "the player's own default", so a screen that has never been given one keeps
     // the black it has always had. Sent top-level like orientation, not per item.
     background_color: background_color || null,
@@ -1669,9 +1701,16 @@ function assemblePayload({ assignments, layout, orientation, background_color, w
 // Check if a device should show trial expired screen
 function checkDeviceAccess(deviceId) {
   const device = db.prepare('SELECT * FROM devices WHERE id = ?').get(deviceId);
-  if (!device || !device.user_id) return { allowed: true };
+  if (!device) return { allowed: true };
 
-  const plan = getUserPlan(device.user_id);
+  // Whose limits this screen is held to: the person who paired it, or (app_settings.limits_scope =
+  // 'org') the organization its workspace belongs to. See limitSubject in middleware/subscription.js;
+  // with the setting absent this is exactly the per-person rule it has always been.
+  const limits = require('../middleware/subscription');
+  const subject = limits.limitSubject(device.user_id, device.workspace_id);
+  if (!subject.userId) return { allowed: true };
+
+  const plan = limits.subjectPlan(subject);
   if (!plan) return { allowed: true };
 
   // A lapsed trial that landed on Free: the extra screens are told WHY (their trial ended), not
@@ -1683,8 +1722,7 @@ function checkDeviceAccess(deviceId) {
   // "Device Limit Reached" card below.
   if (plan.trial_expired_at && plan.plan_name === 'free' && plan.max_devices > 0) {
     // Get this device's position (ordered by created_at)
-    const userDevices = db.prepare('SELECT id FROM devices WHERE user_id = ? ORDER BY created_at ASC').all(device.user_id);
-    const deviceIndex = userDevices.findIndex(d => d.id === deviceId);
+    const deviceIndex = limits.subjectDeviceIds(subject).indexOf(deviceId);
 
     // Only the first device (within free limit) is allowed
     if (deviceIndex >= plan.max_devices) {
@@ -1707,8 +1745,7 @@ function checkDeviceAccess(deviceId) {
   // nothing paid for; anything else is held to its plan like any other account.
   const trialRunning = plan.trial_active && plan.plan_id === plan.trial_plan && !plan.stripe_subscription_id;
   if (!trialRunning && plan.max_devices > 0) {
-    const userDevices = db.prepare('SELECT id FROM devices WHERE user_id = ? ORDER BY created_at ASC').all(device.user_id);
-    const deviceIndex = userDevices.findIndex(d => d.id === deviceId);
+    const deviceIndex = limits.subjectDeviceIds(subject).indexOf(deviceId);
     if (deviceIndex >= plan.max_devices) {
       return {
         allowed: false,
@@ -1787,7 +1824,8 @@ function provisionViaReplica({ pairing_code, device_info, fingerprint, hw_finger
       // workspace guard cannot work. The claim (/api/provision/pair) restores instead.
     } catch (e) { /* fingerprint bookkeeping is best effort */ }
   }
-  emitToDeviceWorkspace(_dashboardNsRef, id, 'dashboard:device-added', db.prepare('SELECT * FROM devices WHERE id = ?').get(id));
+  emitToDeviceWorkspace(_dashboardNsRef, id, 'dashboard:device-added',
+    require('../lib/device-sanitize').stripDeviceSecretsForList(db.prepare('SELECT * FROM devices WHERE id = ?').get(id)));
   console.log(`New device registered via replica ${nodeId}: ${id} with pairing code: ${pairing_code}`);
   return { device_id: id, device_token: token };
 }
@@ -2085,7 +2123,9 @@ const EVENT_APPLIERS = Object.freeze({
     const { device_id, id, ok, status, snippet, truncated, duration_ms, error } = data || {};
     data = data || {};
     if (!device_id || device_id !== deviceId) return;
-    emitToDeviceWorkspace(_dashboardNsRef, device_id, 'dashboard:http-result', {
+    // Only to the people who could have sent the request (http_request is admin-only, as shell is):
+    // the body comes from inside the customer's network, and a viewer of the workspace is not them.
+    emitToShellUsers(_dashboardNsRef, device_id, 'dashboard:http-result', {
       device_id,
       id: String(id || '').slice(0, 64),
       ok: !!ok,
@@ -2108,7 +2148,7 @@ const EVENT_APPLIERS = Object.freeze({
   'shell-result'(deviceId, data, ctx) {
     const { device_id, cmd, output, exit } = data || {};
     if (!device_id || device_id !== deviceId) return;
-    emitToDeviceWorkspace(_dashboardNsRef, device_id, 'dashboard:shell-result', {
+    emitToShellUsers(_dashboardNsRef, device_id, 'dashboard:shell-result', {
       device_id, cmd: String(cmd || '').slice(0, 500), output: String(output || '').slice(0, 8000), exit,
     });
   },
@@ -2146,7 +2186,7 @@ const EVENT_APPLIERS = Object.freeze({
   'log'(deviceId, data, ctx) {
     const message = typeof data?.message === 'string' ? data.message.slice(0, 2000) : '';
     if (!message) return;
-    emitToDeviceWorkspace(_dashboardNsRef, deviceId, 'dashboard:device-log', {
+    emitToShellUsers(_dashboardNsRef, deviceId, 'dashboard:device-log', {
       device_id: deviceId,
       tag: typeof data?.tag === 'string' ? data.tag.slice(0, 64) : '',
       level: typeof data?.level === 'string' ? data.level.slice(0, 8) : 'd',
@@ -2967,7 +3007,9 @@ module.exports = function setupDeviceSocket(io) {
        *     instruction and the key is a 256-bit credential for exactly that display, so this is no
        *     more than the same player would get by clearing its storage first;
        *   - the key names NOTHING: it is ignored and the stored identity decides, so a working
-       *     screen still holding an old link after a key roll keeps working.
+       *     screen still holding an old link after a key roll keeps working — unless that screen
+       *     got its token THROUGH the link, in which case the roll re-issued the token (GHSA-rvxj
+       *     5.2, lib/enrol-key.js) and it needs the new URL like any other holder of the old one.
        */
       const presentedKey = data.enrol_key;
       const resolvedKey = presentedKey && device_id ? enrolKey.resolveEnrolKey(db, presentedKey) : null;
@@ -3059,6 +3101,9 @@ module.exports = function setupDeviceSocket(io) {
             device_id = m.mirror.id;
             device_token = m.mirror.device_token;
           }
+          // GHSA-rvxj 5.2: this row's token is about to go to the key holder, so a later roll or
+          // clear of the key must re-issue it (lib/enrol-key.js revokeRedeemedCredentials).
+          enrolKey.markRedeemed(db, device_id);
         }
       }
 
@@ -3115,7 +3160,16 @@ module.exports = function setupDeviceSocket(io) {
         // a matching STORED token (false for missing/mismatch), so a spoofed device_id can't
         // claim the exemption — an attacker without the real token is still quarantinable.
         const paired = !!device_id && validateDeviceToken(device_id, device_token);
-        const fv = flapLimiter.check(ident.key, Date.now(), { paired });
+        /*
+         * ⚠️ Only a caller that PROVED it is the device may spend that device's bucket. Device ids
+         * are not secret (the update check takes one unauthenticated), so counting tokenless
+         * registers that merely NAME a device against 'd:<id>' let anyone trip its cooldown on a
+         * loop and keep the real, paired panel offline — the #148 exemption waives only the
+         * quarantine, not the cooldown. Unproven attempts get their own bucket instead, so a
+         * spoofer throttles itself and nobody else.
+         */
+        const flapKey = (!paired && ident.key.startsWith('d:')) ? 'u' + ident.key : ident.key;
+        const fv = flapLimiter.check(flapKey, Date.now(), { paired });
         if (!fv.allow) {
           // #146 P0: auto-quarantine is IN-MEMORY + TIME-LIMITED (lib/flap-limiter),
           // never a DB block — a stuck-then-recovered device self-heals. The
@@ -3124,7 +3178,7 @@ module.exports = function setupDeviceSocket(io) {
           if (fv.quarantined) {
             console.warn(`[flap] quarantined ${ident.deviceId || ident.key} for ${Math.round(config.connectRateQuarantineMs / 60000)}m after ${fv.trips} trips`);
           } else {
-            logCoalescer.record(`flap-refused:${ident.key}`, `[flap] refused ${ident.kind} ${ident.deviceId || ident.key} reason=${fv.reason}`);
+            logCoalescer.record(`flap-refused:${flapKey}`, `[flap] refused ${ident.kind} ${ident.deviceId || flapKey} reason=${fv.reason}`);
           }
           socket.emit('device:throttled', { retry_after_ms: fv.retryAfterMs, reason: 'connect_rate' });
           process.nextTick(() => { try { socket.disconnect(true); } catch (_) { /* */ } });
@@ -3253,7 +3307,17 @@ module.exports = function setupDeviceSocket(io) {
                 }
                 // No live socket from here on — the old connection is gone.
                 lastReclaimRejectLogAt.delete(existing.device_id);
-                if (oldDevice.user_id) {
+                /*
+                 * ⚠️ A MODEL-LEVEL fingerprint never reclaims a claimed screen. A web player with no
+                 * storage sends its bare hardware value (web-<hash>-<len>), which every unit of that
+                 * model shares, so "it matched" says nothing about WHICH screen this is: the next
+                 * identical panel anywhere, in any tenant, would be handed this one's new token,
+                 * settings PIN, queued commands and content. Per-unit ids (Android/Tizen/Roku/native)
+                 * and the salted web value (web-<hash>-<len>-<install id>) still reclaim. This caller
+                 * falls through and is provisioned a fresh row with its on-screen code instead.
+                 */
+                const modelLevelFp = fingerprint === hw_fingerprint || /^web-[0-9a-z]+-[0-9a-z]+$/.test(String(fingerprint));
+                if (oldDevice.user_id && !modelLevelFp) {
                   // The old row is CLAIMED. A reinstalled panel (MDM wiped its data, so it presents
                   // only its stable fingerprint — no device_id, no token) must REMATCH to this row —
                   // preserving the claim, name, playlist, and content — instead of provisioning a
@@ -3299,7 +3363,9 @@ module.exports = function setupDeviceSocket(io) {
                 // 60-second sweep overwrites it. Do this before flushing too: a queued
                 // playlist marker is rebuilt at flush time and must see the reconciled rows.
                 // noPush avoids a duplicate socket update.
-                if (capsLib.supports(existing, 'offline.schedule_plan')) {
+                // `existing` is the device_fingerprints row — no capabilities/platform, so it always read as the
+                // web baseline and this reconcile never ran. Ask the devices row.
+                if (capsLib.supports(db.prepare('SELECT * FROM devices WHERE id = ?').get(existing.device_id), 'offline.schedule_plan')) {
                   require('../services/scheduler').evaluateSchedules(io, undefined, { skipReboots: true, deviceId: existing.device_id, noPush: true });
                 }
                 // Flush any commands/playlist-updates queued while this device was offline.
@@ -3348,7 +3414,9 @@ module.exports = function setupDeviceSocket(io) {
                   emitToDeviceWorkspace(dashboardNs, existing.device_id, 'dashboard:device-status', { device_id: existing.device_id, status: 'online', liveness: heartbeat.livenessFor(existing.device_id) });
                   // This branch is normally unpaired, but may retain a schedule after an
                   // interrupted claim. Make its first payload deterministic as well.
-                  if (capsLib.supports(existing, 'offline.schedule_plan')) {
+                  // `existing` is the device_fingerprints row — no capabilities/platform, so it always read as the
+                // web baseline and this reconcile never ran. Ask the devices row.
+                if (capsLib.supports(db.prepare('SELECT * FROM devices WHERE id = ?').get(existing.device_id), 'offline.schedule_plan')) {
                     require('../services/scheduler').evaluateSchedules(io, undefined, { skipReboots: true, deviceId: existing.device_id, noPush: true });
                   }
                   // Flush any commands/playlist-updates queued while this device was offline.
@@ -3633,7 +3701,7 @@ module.exports = function setupDeviceSocket(io) {
           applyCapabilities(id, data);
         } catch (e) {
           console.warn(`Provisioning rejected for pairing_code ${pairing_code} from ${getClientIp(socket)}: ${e.message}`);
-          socket.emit('device:auth-error', { error: 'Registration failed, please retry.' });
+          socket.emit('device:auth-error', { error: 'Registration failed, please retry.', reason: 'register_failed', retry: true });
           return;
         }
         currentDeviceId = id;
@@ -3665,7 +3733,8 @@ module.exports = function setupDeviceSocket(io) {
         // workspace; that's safer than the previous platform-wide broadcast.
         // Dashboards refresh /api/devices/unassigned on poll for the
         // platform_admin pairing view.
-        emitToDeviceWorkspace(dashboardNs, id, 'dashboard:device-added', db.prepare('SELECT * FROM devices WHERE id = ?').get(id));
+        emitToDeviceWorkspace(dashboardNs, id, 'dashboard:device-added',
+          require('../lib/device-sanitize').stripDeviceSecretsForList(db.prepare('SELECT * FROM devices WHERE id = ?').get(id)));
         console.log(`New device registered: ${id} with pairing code: ${pairing_code}`);
       }
     });
@@ -3673,7 +3742,9 @@ module.exports = function setupDeviceSocket(io) {
     // Require authentication for all events after register
     function requireDeviceAuth() {
       if (!authenticated || !currentDeviceId) {
-        socket.emit('device:auth-error', { error: 'Not authenticated. Send device:register first.' });
+        // retry:true says "register again", not "your identity is bad": a client must not forget its
+        // pairing over this. Queued events reaching a fresh socket ahead of register land here.
+        socket.emit('device:auth-error', { error: 'Not authenticated. Send device:register first.', reason: 'not_registered', retry: true });
         return false;
       }
       return true;
@@ -3704,8 +3775,8 @@ module.exports = function setupDeviceSocket(io) {
       }
       if (kind === 'playback-state') return emitToDeviceWorkspace(dashboardNs, deviceId, 'dashboard:playback-state', { ...(data || {}), device_id: deviceId });
       if (kind === 'content-ack') return emitToDeviceWorkspace(dashboardNs, deviceId, 'dashboard:content-ack', { device_id: deviceId, content_id: data && data.content_id, status: data && data.status });
-      if (kind === 'shell-result') return emitToDeviceWorkspace(dashboardNs, deviceId, 'dashboard:shell-result', { device_id: deviceId, cmd: String((data && data.cmd) || '').slice(0, 500), output: String((data && data.output) || '').slice(0, 8000), exit: data && data.exit });
-      if (kind === 'log') return emitToDeviceWorkspace(dashboardNs, deviceId, 'dashboard:device-log', { device_id: deviceId, tag: String((data && data.tag) || '').slice(0, 64), level: String((data && data.level) || 'd').slice(0, 8), message: String((data && data.message) || '').slice(0, 2000), ts: Date.now() });
+      if (kind === 'shell-result') return emitToShellUsers(dashboardNs, deviceId, 'dashboard:shell-result', { device_id: deviceId, cmd: String((data && data.cmd) || '').slice(0, 500), output: String((data && data.output) || '').slice(0, 8000), exit: data && data.exit });
+      if (kind === 'log') return emitToShellUsers(dashboardNs, deviceId, 'dashboard:device-log', { device_id: deviceId, tag: String((data && data.tag) || '').slice(0, 64), level: String((data && data.level) || 'd').slice(0, 8), message: String((data && data.message) || '').slice(0, 2000), ts: Date.now() });
       if (kind === 'screenshot' && data && data.image_b64) return ingestScreenshot(deviceId, data.image_b64);
       if (kind === 'play-event' && data && data.event === 'play_start') {
         return emitToDeviceWorkspace(dashboardNs, deviceId, 'dashboard:playback-progress', {
@@ -3878,6 +3949,14 @@ module.exports = function setupDeviceSocket(io) {
         'SELECT 1 FROM video_wall_devices WHERE wall_id = ? AND device_id = ?'
       ).get(data.wall_id, currentDeviceId);
       if (!isMember) return;
+      /*
+       * ⚠️ ONLY THE LEADER SETS THE WALL'S POSITION. Membership alone let any panel of the wall —
+       * one whose device token leaked, say — broadcast its own index and position, and every
+       * follower jumped to it. Players only send when wall_config.is_leader, so a real wall loses
+       * nothing; the sync-request handler below already looks the leader up the same way.
+       */
+      const leader = db.prepare('SELECT leader_device_id FROM video_walls WHERE id = ?').get(data.wall_id);
+      if (!leader || leader.leader_device_id !== currentDeviceId) return;
       const wallDevices = db.prepare(
         'SELECT device_id FROM video_wall_devices WHERE wall_id = ? AND device_id != ?'
       ).all(data.wall_id, currentDeviceId);

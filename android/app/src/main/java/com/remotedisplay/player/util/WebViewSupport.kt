@@ -1,7 +1,9 @@
 package com.remotedisplay.player.util
 
+import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -37,8 +39,17 @@ object WebViewSupport {
      * [onLoadState] hears whether the frame the viewer would SEE loaded (true) or failed (false):
      * the main frame, or for the YouTube wrapper the embed iframe inside it. Null for callers that
      * only want the retry behaviour.
+     *
+     * [onRendererGone] hears that this WebView's renderer process died (it is unusable from then on).
+     * The owner must swap in a fresh WebView and recover the item; with no handler the dead view is
+     * simply detached and destroyed ([discardDead]). Either way the app process survives.
      */
-    fun configure(webView: WebView, tag: String, onLoadState: ((ok: Boolean) -> Unit)? = null) {
+    fun configure(
+        webView: WebView,
+        tag: String,
+        onLoadState: ((ok: Boolean) -> Unit)? = null,
+        onRendererGone: ((dead: WebView) -> Unit)? = null,
+    ) {
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -106,7 +117,7 @@ object WebViewSupport {
             if (!reloadDocument && !WebViewRetryPolicy.isRetryableUrl(url)) return
             retryAttempt += 1
             val delay = WebViewRetryPolicy.delayMsFor(retryAttempt)
-            DebugLog.w(tag, "load failed ($why) — retry #$retryAttempt in ${delay}ms url=$url")
+            DebugLog.w(tag, "load failed ($why) — retry #$retryAttempt in ${delay}ms url=${LogUrl.redact(url)}")
             cancelRetry(view)
             val r = Runnable {
                 pendingRetry = null
@@ -144,7 +155,7 @@ object WebViewSupport {
                 // Not for the YouTube wrapper (see below): it "finishes" even while its embed fails.
                 val wrapper = url?.startsWith(EMBED_BASE) == true
                 if (WebViewRetryPolicy.isRetryableUrl(url) && retryAttempt > 0 && !wrapper && !failedThisLoad) {
-                    DebugLog.i(tag, "load recovered after $retryAttempt retry(s) url=$url")
+                    DebugLog.i(tag, "load recovered after $retryAttempt retry(s) url=${LogUrl.redact(url)}")
                 }
                 // Nor is the backoff reset for it: resetting here would pin an offline embed to the
                 // 2s first retry forever. Its reset waits for the settled success below.
@@ -183,7 +194,7 @@ object WebViewSupport {
                 // one subframe, a failure is the item failing.
                 val embed = !request.isForMainFrame && isYoutubeEmbed(request.url?.toString())
                 if (!request.isForMainFrame && !embed) return
-                DebugLog.e(tag, "WebView load error $code ${error?.description} url=${request.url}${if (embed) " (embed)" else ""}")
+                DebugLog.e(tag, "WebView load error $code ${error?.description} url=${LogUrl.redact(request.url?.toString())}${if (embed) " (embed)" else ""}")
                 if (WebViewRetryPolicy.shouldRetryError(code)) {
                     markFailed(view)
                     scheduleRetry(view, request.url?.toString(), "error $code", reloadDocument = embed)
@@ -193,7 +204,7 @@ object WebViewSupport {
             override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {
                 if (request?.isForMainFrame != true) return
                 val status = errorResponse?.statusCode ?: 0
-                DebugLog.e(tag, "WebView HTTP $status url=${request.url}")
+                DebugLog.e(tag, "WebView HTTP $status url=${LogUrl.redact(request.url?.toString())}")
                 if (WebViewRetryPolicy.shouldRetryHttp(status)) {
                     // A 502/503 here is a gateway or a server that is not up: as broken to a viewer
                     // as no network at all, so hidden the same way.
@@ -201,11 +212,31 @@ object WebViewSupport {
                     scheduleRetry(view, request.url?.toString(), "HTTP $status")
                 }
             }
+
+            /*
+             * ⚠️ RENDERER DEATH MUST NOT KILL THE APP (API 26+). Without this override the default
+             * returns false and Android kills the whole player process when a page's renderer
+             * crashes or is reclaimed (WebView 83 does this on heavy sites). Returning true keeps the
+             * process; the dead WebView must never be used again, so it is handed to its owner to
+             * replace (or detached and destroyed here). Same contract as KioskSession.
+             */
+            override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                DebugLog.e(tag, "WebView renderer gone (crash=${detail?.didCrash()}) — recovering")
+                cancelRetry(view)
+                if (view == null) return true
+                try {
+                    if (onRendererGone != null) onRendererGone(view) else discardDead(view)
+                } catch (t: Throwable) {
+                    DebugLog.e(tag, "renderer-gone recovery threw: ${t.message}")
+                    discardDead(view)
+                }
+                return true
+            }
         }
         webView.webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(msg: ConsoleMessage?): Boolean {
                 if (msg?.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
-                    DebugLog.w(tag, "JS error: ${msg.message()} @${msg.sourceId()}:${msg.lineNumber()}")
+                    DebugLog.w(tag, "JS error: ${msg.message()} @${LogUrl.redact(msg.sourceId())}:${msg.lineNumber()}")
                 }
                 return super.onConsoleMessage(msg)
             }
@@ -236,6 +267,24 @@ object WebViewSupport {
                 }
             }
         }
+    }
+
+    /**
+     * Fully release a WebView that is being replaced or torn down: removing it from its parent alone
+     * leaks its renderer, page timers and any media it is still playing. Stop, blank, detach, destroy.
+     */
+    fun release(view: WebView) {
+        try { view.stopLoading() } catch (_: Throwable) {}
+        try { view.loadUrl("about:blank") } catch (_: Throwable) {}
+        try { (view.parent as? ViewGroup)?.removeView(view) } catch (_: Throwable) {}
+        try { view.removeAllViews() } catch (_: Throwable) {}
+        try { view.destroy() } catch (_: Throwable) {}
+    }
+
+    /** Detach a WebView whose renderer died and destroy it. Never load anything into it first. */
+    fun discardDead(view: WebView) {
+        try { (view.parent as? ViewGroup)?.removeView(view) } catch (_: Throwable) {}
+        try { view.destroy() } catch (_: Throwable) {}
     }
 
     /** The embed iframe youtubeEmbedHtml builds: https://www.youtube.com/embed/<id>. */

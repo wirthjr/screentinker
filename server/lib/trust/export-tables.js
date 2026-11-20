@@ -98,7 +98,12 @@ const EXPORTED = {
   kiosk_pages: { category: 'signs', scope: ws() },
   kiosk_sessions: { category: 'signs', scope: ws() },
   qr_links: { category: 'signs', scope: ws() },
+  mixer_scenes: { category: 'signs', scope: ws() },
   qr_scans: { category: 'signs', scope: via('link_id', 'qr_links') },
+  // "Now serving" queues: the queue's settings and its last 20 staff events. Both links are tokens
+  // (dropped by name like every credential); the day's tickets are excluded below.
+  queues: { category: 'signs', scope: ws() },
+  queue_events: { category: 'signs', scope: via('queue_id', 'queues') },
   // widgets
   widgets: { category: 'widgets', scope: ws() },
   // data sources and feeds (configs only: secrets are redacted)
@@ -234,6 +239,8 @@ const EXCLUDED = {
   feedback_prompts: 'which feedback questions a person has already been asked (lib/feedback.js): the hosting service\'s bookkeeping',
   feedback_followups: 'which feedback follow-up emails a person was sent (lib/feedback.js): the hosting service\'s bookkeeping',
   renewal_reminders: 'which renewal reminders have been sent for an account (services/renewalReminder.js): the hosting service\'s billing bookkeeping',
+  trial_screen_ledger: 'which screens have already used a free trial (lib/trial-screens.js): the hosting service\'s own abuse bookkeeping, never carried to another server',
+  trial_reuse_flags: 'which accounts the hosting service flagged for trial re-use review: its own bookkeeping',
   recovery_grants: 'break-glass credentials (secret)',
   support_grants: 'support access credentials (secret)',
   support_requests: 'support access codes (secret)',
@@ -258,10 +265,12 @@ const EXCLUDED = {
   embedded_cursor: 'transient player position',
   embedded_zone_cursor: 'transient player position',
   room_panel_presence: 'transient panel heartbeat',
+  queue_tickets: 'today\'s queue numbers: transient, deleted every day, and nothing about the person',
   play_log_rollup_dirty: 'internal rollup bookkeeping',
   play_log_rollup_state: 'internal rollup bookkeeping',
   player_debug_logs: 'short-lived player diagnostics keyed by device, not tenant',
   device_diagnostic_logs: 'short-lived hardware diagnostics keyed by device, not tenant',
+  stream_outputs: 'stream destinations of the vision mixer: each holds a stream key and a renderer secret encrypted for this server, re-entered after a move',
   data_exports: 'the export jobs themselves',
   instance_exports: 'the platform administrator\'s whole-server export jobs',
   org_imports: 'organization import jobs on this server (docs/move-server.md): may hold an encrypted download key',

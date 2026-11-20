@@ -22,6 +22,8 @@ const BUILTIN_WIDGET_TYPES = Object.freeze([
   'bi-dashboard',
   'room-display',
   'camera',
+  // "Now serving" (lib/queue/widget.js).
+  'queue',
 ]);
 
 const RESERVED_WIDGET_TYPES = new Set([

@@ -50,6 +50,8 @@ const PUBLIC_ROUTERS = [
   { path: '/api/activity',    mod: './routes/activity' },
   { path: '/api/kiosk',       mod: './routes/kiosk', renderBypass: true },
   { path: '/api/pip',         mod: './routes/pip' },
+  // The vision mixer: put a source on air on several screens at once (routes/mixer.js).
+  { path: '/api/mixer',       mod: './routes/mixer' },
   // Data Sources (iCal, APIs, etc.) for dynamic slide template interpolation
   { path: '/api/data-sources', mod: './routes/data-sources' },
   // Trigger DEFINITIONS. ⚠️ Public (token-reachable) on purpose — an integrator provisioning a site
@@ -90,6 +92,8 @@ const PUBLIC_ROUTERS = [
 ];
 
 const JWT_ONLY_ROUTERS = [
+  // Stream outputs of the vision mixer: holds stream keys and starts encoders, so session only.
+  { path: '/api/stream-out',  mod: './routes/stream-out',   tenancy: true },
   /*
    * Hosted AI images paid in org credits (docs/ai-credits.md). BEFORE /api/ai: Express walks mounts
    * in order, and listing it after would run /api/ai's auth + tenancy first for every hosted call.
@@ -210,6 +214,12 @@ const JWT_ONLY_ROUTERS = [
    * The page-facing reads and actions are /api/room-panel, mounted separately in server.js.
    */
   { path: '/api/rooms', mod: './routes/rooms', tenancy: true },
+  /*
+   * "Now serving" queues (lib/queue). JWT only: the answer to a member who can write carries the
+   * staff link, which is a credential. The customer page, the staff link and the widget's poll are
+   * mounted separately in server.js (/api/public/queue, /api/widgets/:id/queue.json).
+   */
+  { path: '/api/queues', mod: './routes/queues', tenancy: true },
   /*
    * Audience counting (lib/audience.js). JWT only: switching a screen's camera on is a privacy
    * decision for an org owner or admin, never something an API token can do.

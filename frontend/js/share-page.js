@@ -20,7 +20,7 @@
 import { t } from './i18n.js';
 import {
   ScreenShareSender, MultiShareSender, pickScreen, pickCamera, shareUnsupportedReason, cameraUnsupportedReason,
-  isMobileBrowser, isAndroid, stopStream, managerAppLink, soundMissing,
+  isMobileBrowser, isAndroid, stopStream, managerAppLink, soundMissing, noSoundKey,
 } from './lib/screen-share-client.js';
 
 const $ = (id) => document.getElementById(id);
@@ -30,7 +30,7 @@ const KNOWN_REASONS = new Set([
   'stopped_by_sharer', 'stopped_by_owner', 'max_duration', 'connection_failed', 'screen_unreachable',
   'screen_offline', 'screen_left', 'screen_unsupported', 'signalling_closed', 'signalling_failed',
   'invalid_ticket', 'not_connected', 'disabled_by_admin', 'sharer_left',
-  'disabled', 'workspace_disabled', 'unsupported', 'offline', 'busy', 'invalid_code', 'removed',
+  'disabled', 'workspace_disabled', 'unsupported', 'offline', 'busy', 'emergency', 'invalid_code', 'removed',
 ]);
 const reasonText = (r) => t(KNOWN_REASONS.has(r) ? `screen_share.reason.${r}` : 'screen_share.reason.generic');
 
@@ -244,7 +244,7 @@ async function join(kind) {
     });
   }
   sender.start();
-  if (noSound) say(t('screen_share.no_sound'));
+  if (noSound) say(t(noSoundKey(stream)));
 }
 
 $('shareJoin').addEventListener('submit', (e) => { e.preventDefault(); if (!screenWhy) join('screen'); });

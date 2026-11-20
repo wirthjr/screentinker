@@ -135,8 +135,9 @@ class UpdateChecker(private val context: Context) {
                     }
                     // Logcat only — NOT report(): these fire per attempt, and #139 keeps the
                     // device:log/dashboard channel to state transitions (enter-backoff, clear).
-                    android.content.pm.PackageInstaller.STATUS_SUCCESS -> Log.i(TAG, "Update installed successfully")
-                    else -> Log.w(TAG, "Install status: ${intent.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE)}")
+                    // GHSA-rvxj 3.2: a final result closes the accessibility auto-confirm window.
+                    android.content.pm.PackageInstaller.STATUS_SUCCESS -> { OtaInstallWindow.disarm(); Log.i(TAG, "Update installed successfully") }
+                    else -> { OtaInstallWindow.disarm(); Log.w(TAG, "Install status: ${intent.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE)}") }
                 }
             }
         }
@@ -520,7 +521,7 @@ class UpdateChecker(private val context: Context) {
             // manual install when silent install isn't possible.
             if (apkFile.exists() && cachedApkIs(apkFile, version) && verifyApkSignature(apkFile)) {
                 Log.i(TAG, "Reusing cached verified APK: ${apkFile.absolutePath} (${apkFile.length()} bytes)")
-                handler.post { installApk(apkFile) }
+                handler.post { installApk(apkFile, ownOta = true) }
                 return true
             }
             // A leftover but invalid file (partial/corrupt/tampered) must never be reused.
@@ -574,7 +575,7 @@ class UpdateChecker(private val context: Context) {
 
             // Install the APK
             handler.post {
-                installApk(apkFile)
+                installApk(apkFile, ownOta = true)
             }
             return true
         } catch (e: Exception) {
@@ -587,7 +588,8 @@ class UpdateChecker(private val context: Context) {
     // #161 device-owner tooling: push + install an ARBITRARY APK from an operator-supplied URL. Unlike
     // the self-update path this does NOT require our signing key — a device owner can install any
     // package, silently (installApk → tryPackageInstaller → USER_ACTION_NOT_REQUIRED on an owner). Off
-    // owner it degrades to the normal confirm-dialog install. Gated to admins server-side.
+    // owner it degrades to the normal confirm-dialog install, which a PERSON must accept: a pushed APK
+    // never opens the accessibility auto-confirm window (GHSA-rvxj 3.2). Gated to admins server-side.
     fun installFromUrl(url: String) {
         Thread {
             try {
@@ -601,19 +603,22 @@ class UpdateChecker(private val context: Context) {
                 if (!response.isSuccessful) { Log.e(TAG, "installFromUrl: download failed ${response.code}"); return@Thread }
                 response.body?.byteStream()?.use { input -> apkFile.outputStream().use { input.copyTo(it) } }
                 Log.i(TAG, "Pushed APK downloaded: ${apkFile.name} (${apkFile.length()} bytes)")
-                handler.post { installApk(apkFile) }
+                handler.post { installApk(apkFile, ownOta = false) }
             } catch (e: Throwable) { Log.e(TAG, "installFromUrl: ${e.message}") }
         }.start()
     }
 
-    private fun installApk(apkFile: File) {
-        // Try silent session install first (no Play Protect dialog)
-        try {
-            tryPackageInstaller(apkFile)
-            return
-        } catch (e: Exception) {
-            Log.w(TAG, "Session install failed: ${e.message}, falling back to intent")
-        }
+    /**
+     * [ownOta] = this is our own self-update, already through cachedApkIs + verifyApkSignature. Only
+     * then is the accessibility auto-confirm window opened (GHSA-rvxj 3.2, see OtaInstallWindow);
+     * anything else closes it so a pushed APK's dialog can never ride an earlier OTA's window.
+     */
+    private fun installApk(apkFile: File, ownOta: Boolean) {
+        if (ownOta) OtaInstallWindow.arm() else OtaInstallWindow.disarm()
+        // Try silent session install first (no Play Protect dialog). It reports failure rather than
+        // throwing (it swallowed every error before, so this fallback below could never run).
+        if (tryPackageInstaller(apkFile)) return
+        Log.w(TAG, "Session install failed, falling back to intent")
 
         // Fallback: intent-based install (shows dialog)
         try {
@@ -639,7 +644,9 @@ class UpdateChecker(private val context: Context) {
         }
     }
 
-    private fun tryPackageInstaller(apkFile: File) {
+    /** True once the session is committed; false on any failure, so the caller can fall back. */
+    private fun tryPackageInstaller(apkFile: File): Boolean {
+        var sessionId = -1
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 val installer = context.packageManager.packageInstaller
@@ -668,7 +675,7 @@ class UpdateChecker(private val context: Context) {
                     )
                     Log.i(TAG, "Silent install (device owner / delegated scope): USER_ACTION_NOT_REQUIRED")
                 }
-                val sessionId = installer.createSession(params)
+                sessionId = installer.createSession(params)
                 val session = installer.openSession(sessionId)
 
                 apkFile.inputStream().use { input ->
@@ -691,10 +698,14 @@ class UpdateChecker(private val context: Context) {
                 )
                 session.commit(pendingIntent.intentSender)
                 Log.i(TAG, "Package installer session committed")
+                return true
             }
         } catch (e: Exception) {
             Log.e(TAG, "Package installer failed: ${e.message}")
+            // Do not leave a half-written session holding a full APK copy behind.
+            if (sessionId >= 0) try { context.packageManager.packageInstaller.abandonSession(sessionId) } catch (_: Throwable) {}
         }
+        return false
     }
 
     // True only if the downloaded APK is this same package and shares a signing

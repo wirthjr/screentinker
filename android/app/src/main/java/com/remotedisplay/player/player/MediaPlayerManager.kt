@@ -28,9 +28,10 @@ import java.io.File
 
 class MediaPlayerManager(
     private val context: Context,
-    private val playerView: PlayerView,
+    /** The usual video view (TextureView): part of the UI layer, so it rotates, wipes and screenshots. */
+    private val texturePlayerView: PlayerView,
     private val imageView: ImageView,
-    private val youtubeWebView: WebView? = null,
+    youtubeWebView: WebView? = null,
     private val onVideoComplete: () -> Unit,
     /*
      * #333: a video that FAILED (playback error, wedged decoder), as opposed to one that finished.
@@ -49,9 +50,58 @@ class MediaPlayerManager(
     private val onYoutubeEnded: () -> Unit = {},
     // #649: the bundle on screen asked to be skipped (BundleSkip); the raw reason, unsanitised.
     // Always on the main thread, and only for the bundle mounted now.
-    private val onBundleSkip: (String?) -> Unit = {}
+    private val onBundleSkip: (String?) -> Unit = {},
+    /** The native video plane (SurfaceView), see [NativeVideoPlane]. Null = never used. */
+    private val nativePlayerView: PlayerView? = null
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    // The fullscreen web surface. A var: if its renderer dies it is replaced by a fresh WebView in
+    // the same slot (replaceDeadWebView), because a WebView whose renderer is gone is unusable.
+    private var youtubeWebView: WebView? = youtubeWebView
+
+    /*
+     * The video view the current clip plays in: [texturePlayerView], or [nativePlayerView] when the
+     * display opted into the native plane and the clip is eligible (NativeVideoPlane.eligible). Every
+     * show/hide below goes through this, so the other one is always GONE and detached.
+     */
+    private var playerView: PlayerView = texturePlayerView
+    private var nativeVideo = false
+    private var counterTurnDeg = 0f
+
+    /** The display's "native 4K video" setting, from the playlist payload. Applies from the next clip. */
+    fun setNativeVideo(enabled: Boolean) {
+        if (nativeVideo == enabled) return
+        nativeVideo = enabled
+        Log.i("MediaPlayerManager", "native video plane ${if (enabled) "ON" else "off"}${if (enabled && nativePlayerView == null) " (no native view: ignored)" else ""}")
+        // A clip playing now moves over at once: a single looping 4K clip never remounts, so "from
+        // the next clip" would mean never. ExoPlayer follows its PlayerView to the new surface.
+        if (currentType == MediaType.VIDEO && !audioOnly && !fisheyePlayer) {
+            val want = nativeEligible(fisheye = false, audio = false)
+            if (want != (playerView !== texturePlayerView)) {
+                selectVideoView(want)
+                playerView.visibility = android.view.View.VISIBLE
+            }
+        }
+    }
+
+    private fun nativeEligible(fisheye: Boolean, audio: Boolean): Boolean = NativeVideoPlane.eligible(
+        enabled = nativeVideo, hasNativeView = nativePlayerView != null, wallMode = wallMode,
+        stageRotationDeg = stageRotation, counterTurnDeg = counterTurnDeg, fisheye = fisheye, audioOnly = audio)
+
+    /** Point the active player at the view this clip needs. A no-op when it is already there. */
+    private fun selectVideoView(native: Boolean) {
+        val target = if (native) nativePlayerView ?: texturePlayerView else texturePlayerView
+        if (target === playerView) return
+        val old = playerView
+        try { old.player = null } catch (_: Throwable) {}
+        old.visibility = android.view.View.GONE
+        playerView = target
+        try { target.setKeepContentOnPlayerReset(true) } catch (_: Throwable) {}
+        target.player = exoPlayer
+        applyVideoFit()
+        Log.i("MediaPlayerManager", "video view -> ${if (target === texturePlayerView) "texture" else "native plane (SurfaceView)"}")
+    }
 
     /*
      * #624: the wrapper page's way to report a play-to-end video's length and end (PlayToEnd.bridgeScript).
@@ -87,15 +137,28 @@ class MediaPlayerManager(
         }
     }
     private var bundleBridgeInstalled = false
+    // The "Now serving" chime bridge (QueueChimeBridge), installed once on the shared WebView.
+    private var chimeBridgeInstalled = false
+    /** The full-screen widget's own mute (its item's flag, or the live mute toggle). Set before showWidget. */
+    var widgetMuted = false
     private val tokenRandom = java.security.SecureRandom()
     private val bundleMount = BundleSkip.MountToken {
         val b = ByteArray(16); tokenRandom.nextBytes(b)
         b.joinToString("") { "%02x".format(it) }
     }
     private var exoPlayer: ExoPlayer? = null
+    /*
+     * An uploaded AUDIO item is on the player (MediaKind). It is still MediaType.VIDEO, deliberately:
+     * every rule that applies to a clip (live mute, wall/trigger/talk mute, the stall watchdog, the
+     * group/wall position sync, hold freeze, backgrounding) applies to it unchanged. What differs is
+     * the picture: the PlayerView is hidden and the ImageView shows the now-playing card. Cleared by
+     * every mount (the currentType setter), so only an audio mount leaves it set.
+     */
+    private var audioOnly = false
     private var currentType: MediaType = MediaType.NONE
         set(value) {
             field = value
+            audioOnly = false
             // Anything that is not the fisheye camera takes the screen back from its GL view.
             if (value != MediaType.VIDEO) hideFisheye()
         }
@@ -109,6 +172,34 @@ class MediaPlayerManager(
      * the playlist has already left must not be read as news about the one on screen now.
      */
     var onWebLoadState: ((ok: Boolean) -> Unit)? = null
+    /*
+     * The fullscreen WebView's renderer died (WebViewSupport.onRenderProcessGone). Put a fresh WebView
+     * in its place in the layout (same id, params, visibility), destroy the dead one, forget what the
+     * old one had installed/loaded, and treat the item as faulted so the playlist recovers (advance,
+     * or back off and retry when it is the only playable item) instead of the process dying.
+     */
+    private val webRendererGone: (WebView) -> Unit = { dead -> replaceDeadWebView(dead) }
+
+    private fun replaceDeadWebView(dead: WebView) {
+        if (dead !== youtubeWebView) { com.remotedisplay.player.util.WebViewSupport.discardDead(dead); return }
+        val parent = dead.parent as? android.view.ViewGroup
+        val fresh = try { WebView(context) } catch (t: Throwable) { Log.e("MediaPlayerManager", "replacement WebView failed: ${t.message}"); null }
+        if (parent != null && fresh != null) {
+            fresh.id = dead.id
+            fresh.visibility = dead.visibility
+            parent.addView(fresh, parent.indexOfChild(dead), dead.layoutParams)
+        }
+        com.remotedisplay.player.util.WebViewSupport.discardDead(dead)
+        youtubeWebView = if (parent != null) fresh else null
+        youtubeBridgeInstalled = false
+        bundleBridgeInstalled = false
+        chimeBridgeInstalled = false
+        currentWidgetUrl = null
+        val web = currentType == MediaType.YOUTUBE || currentType == MediaType.WIDGET
+        Log.w("MediaPlayerManager", "fullscreen WebView renderer gone — replaced (onScreen=$web)")
+        if (web) { val gen = mountGeneration; mainHandler.post { if (gen == mountGeneration) onVideoFault() } }
+    }
+
     private val webLoadState: (Boolean) -> Unit = { ok ->
         val gen = mountGeneration
         if (currentType == MediaType.YOUTUBE || currentType == MediaType.WIDGET) {
@@ -249,13 +340,15 @@ class MediaPlayerManager(
          * Coming from an IMAGE there is nothing to capture: the ImageView is already showing the
          * right pixels. Leaving it visible is both the correct still and free.
          */
-        if (currentType == MediaType.IMAGE && imageView.drawable != null) {
+        // Coming from an audio item the ImageView is showing its now-playing card, which is the
+        // right still for exactly the same reason.
+        if ((currentType == MediaType.IMAGE || audioOnly) && imageView.drawable != null) {
             coverGeneration = generation
             mainHandler.removeCallbacks(clearCoverTimeout)
             mainHandler.postDelayed(clearCoverTimeout, COVER_MAX_MS)
             return
         }
-        val frame = if (currentType == MediaType.VIDEO) captureCoverFrame() else null
+        val frame = if (currentType == MediaType.VIDEO && !audioOnly) captureCoverFrame() else null
         if (frame == null) {
             /*
              * ⚠️ NOTHING TO HOLD, SO GO BACK TO BLACK. With no still to cover it, leaving the
@@ -359,6 +452,28 @@ class MediaPlayerManager(
     // state and the IFrame API bridge can flip it without reloading the embed.
     private var youtubeMuted = false
 
+    /*
+     * The CURRENT item's own mute (its payload flag, or the live dashboard toggle), kept apart from
+     * the wall/trigger/talk silencers. Every volume decision goes through effectiveMuted(), so a
+     * silencer clearing re-derives from this rather than forcing full volume, and a derived mute is
+     * never written back into it.
+     */
+    private var itemMuted = false
+    private fun effectiveMuted(): Boolean = EffectiveMute.of(itemMuted, wallMute, triggerMute, talkMute)
+    /** A mount records the item's own mute and returns the effective verdict for its volume. */
+    private fun mountMuted(muted: Boolean): Boolean { itemMuted = muted; return effectiveMuted() }
+
+    /** Re-apply the effective mute to whatever is playing now (a silencer or the item's mute changed). */
+    private fun applyEffectiveMute() {
+        val m = effectiveMuted()
+        exoPlayer?.volume = if (m) 0f else 1f
+        when (currentType) {
+            MediaType.YOUTUBE -> setYoutubeMuted(m)
+            MediaType.LIVE_INPUT -> liveInput?.setMuted(m)
+            else -> {}
+        }
+    }
+
     // ---- feat/transition-engine: GL wipe helpers. Every failure path returns false/null so the caller
     // hard-cuts (never a blank frame). Solo fullscreen only — suppressed for wall followers and group/
     // loop sync (they own their own frame timing). ----
@@ -405,9 +520,11 @@ class MediaPlayerManager(
     private fun captureCurrentFrame(): Bitmap? = try {
         when (currentType) {
             MediaType.IMAGE -> (imageView.drawable as? BitmapDrawable)?.bitmap
-            MediaType.VIDEO -> (playerView.videoSurfaceView as? TextureView)?.let { tv ->
-                if (tv.isAvailable && tv.width > 0 && tv.height > 0) tv.bitmap else null
-            }
+            // An audio item shows its card in the ImageView; its hidden TextureView holds a stale frame.
+            MediaType.VIDEO -> if (audioOnly) (imageView.drawable as? BitmapDrawable)?.bitmap
+                else (playerView.videoSurfaceView as? TextureView)?.let { tv ->
+                    if (tv.isAvailable && tv.width > 0 && tv.height > 0) tv.bitmap else null
+                }
             else -> null
         }
     } catch (e: Throwable) { null }
@@ -542,7 +659,7 @@ class MediaPlayerManager(
         youtubeWebView?.visibility = android.view.View.GONE
         currentType = MediaType.LIVE_INPUT
         currentWidgetUrl = null
-        return player.play(url, muted || wallMute || triggerMute)
+        return player.play(url, mountMuted(muted))
     }
 
     /** True while the HDMI input is on screen — screenshots show a placeholder (it is not capturable). */
@@ -559,7 +676,7 @@ class MediaPlayerManager(
         stopLiveInputIfPlaying()
         currentType = MediaType.YOUTUBE
         currentWidgetUrl = null   // surface reused - a later widget show must reload
-        youtubeMuted = muted || wallMute || triggerMute
+        youtubeMuted = mountMuted(muted)
 
         playerView.visibility = android.view.View.GONE
         imageView.visibility = android.view.View.GONE
@@ -569,7 +686,7 @@ class MediaPlayerManager(
 
         youtubeWebView?.apply {
             // configure() leaves it transparent (#660): the letterbox shows what is behind it.
-            com.remotedisplay.player.util.WebViewSupport.configure(this, "YouTube", webLoadState)
+            com.remotedisplay.player.util.WebViewSupport.configure(this, "YouTube", webLoadState, webRendererGone)
             // Installed once; it takes effect from the next page load, which is the one below.
             if (!youtubeBridgeInstalled) { addJavascriptInterface(YoutubeBridge(), PlayToEnd.BRIDGE); youtubeBridgeInstalled = true }
             // Load via an embed wrapper with a valid youtube.com origin (Error 153 fix).
@@ -624,7 +741,8 @@ class MediaPlayerManager(
 
     // Fullscreen widget render (single-zone / "fullscreen" layouts). Reuses the
     // full-screen WebView; ZoneManager handles widgets in multi-zone layouts.
-    fun showWidget(url: String) {
+    fun showWidget(url: String, muted: Boolean = widgetMuted) {
+        widgetMuted = muted
         // A solo-widget playlist re-shows the SAME item every duration_sec, and a playlist refresh
         // re-issues the current item too. Re-navigating the WebView for a URL it already has is a
         // visible flash, and it destroys widget state - a half-typed directory search, scroll
@@ -649,7 +767,15 @@ class MediaPlayerManager(
         exoPlayer?.stop()
 
         youtubeWebView?.apply {
-            com.remotedisplay.player.util.WebViewSupport.configure(this, "Widget", webLoadState)
+            com.remotedisplay.player.util.WebViewSupport.configure(this, "Widget", webLoadState, webRendererGone)
+            if (!chimeBridgeInstalled) {
+                // Asked at the moment of each call: only a widget render page on screen now, on a
+                // screen that may be heard (QueueChimeBridge: this WebView also shows YouTube and bundles).
+                addJavascriptInterface(QueueChimeBridge("full screen", {
+                    currentType == MediaType.WIDGET && QueueChime.isWidgetPage(currentWidgetUrl) && !widgetMuted && mayBeHeard()
+                }), QueueChime.BRIDGE)
+                chimeBridgeInstalled = true
+            }
             loadUrl(url)
         }
     }
@@ -689,7 +815,7 @@ class MediaPlayerManager(
         // #649: this mount's token; the bridge is installed once and applies from this load on.
         val token = bundleMount.mount(mountGeneration)
         youtubeWebView?.apply {
-            com.remotedisplay.player.util.WebViewSupport.configure(this, "Bundle", webLoadState)
+            com.remotedisplay.player.util.WebViewSupport.configure(this, "Bundle", webLoadState, webRendererGone)
             if (!bundleBridgeInstalled) { addJavascriptInterface(BundleSkipBridge(), BundleSkip.BRIDGE); bundleBridgeInstalled = true }
             loadDataWithBaseURL(null, BundleSkip.inject(html, token), "text/html", "UTF-8", null)
         }
@@ -744,10 +870,12 @@ class MediaPlayerManager(
         fisheyeGl?.let { it.visibility = android.view.View.GONE; it.view = null }
     }
 
-    fun playVideoFromUrl(url: String, muted: Boolean = false, tlsSelfSigned: Boolean = false, fisheye: Fisheye.View? = null) {
+    fun playVideoFromUrl(url: String, muted: Boolean = false, tlsSelfSigned: Boolean = false, fisheye: Fisheye.View? = null,
+                         audioCard: Bitmap? = null) {
         // Redacted: a camera URL can carry its password (rtsp://user:pass@cam).
-        Log.i("MediaPlayerManager", "Streaming video from URL: ${RtspUrl.redact(url)} (muted=$muted${if (fisheye != null) ", fisheye" else ""})")
+        Log.i("MediaPlayerManager", "Streaming ${if (audioCard != null) "audio" else "video"} from URL: ${RtspUrl.redact(url)} (muted=$muted${if (fisheye != null) ", fisheye" else ""})")
         mountGeneration++
+        selectVideoView(nativeEligible(fisheye = fisheye != null, audio = audioCard != null))
         if (fisheye != null || fisheyePlayer) rebuildActivePlayer(fisheye)
         fisheyeView = fisheye
         stopYoutubeIfPlaying()
@@ -755,12 +883,14 @@ class MediaPlayerManager(
         currentType = MediaType.VIDEO
         currentWidgetUrl = null   // surface reused - a later widget show must reload
 
-        playerView.visibility = android.view.View.VISIBLE
-        imageView.visibility = android.view.View.GONE
+        if (audioCard != null) showAudioCard(audioCard) else {
+            playerView.visibility = android.view.View.VISIBLE
+            imageView.visibility = android.view.View.GONE
+        }
         youtubeWebView?.visibility = android.view.View.GONE
 
         exoPlayer?.apply {
-            volume = if (muted || wallMute || triggerMute) 0f else 1f
+            volume = if (mountMuted(muted)) 0f else 1f
             val item = MediaItem.fromUri(Uri.parse(url))
             if (url.startsWith("rtsp://", ignoreCase = true) || url.startsWith("rtsps://", ignoreCase = true)) {
                 // RTSP/RTSPS camera: TCP-interleaved, TLS for rtsps (RtspSources). A dead camera lands
@@ -834,12 +964,54 @@ class MediaPlayerManager(
         Log.i("MediaPlayerManager", "Preloaded next video: ${file.name}")
     }
 
+    /**
+     * An uploaded audio file (MediaKind), full screen: it plays on the clip player, so mute, the
+     * end/error callbacks, looping and the group/wall sync all behave as for a video, and the screen
+     * shows the now-playing card. A transition wipes into the card (it is a picture we already have).
+     */
+    fun playAudio(file: File, muted: Boolean = false, title: String, transition: TransitionSpec? = null) {
+        val card = audioCardFor(title)
+        if (card == null) { mountVideo(file, muted); return }
+        if (transition != null && transitionsActive()) {
+            val from = captureCurrentFrame()
+            if (runWipe(card, transition, from) { mountVideo(file, muted, card) }) return
+        }
+        mountVideo(file, muted, card)
+    }
+
+    /** A remote audio URL (MediaKind) full screen: streamed like a remote video, on the card. */
+    fun playAudioFromUrl(url: String, muted: Boolean = false, title: String) {
+        playVideoFromUrl(url, muted, audioCard = audioCardFor(title))
+    }
+
+    private fun audioCardFor(title: String): Bitmap? = try {
+        decodeBox().let { (w, h) -> AudioCard.render(w, h, title) }
+    } catch (e: Throwable) { Log.w("MediaPlayerManager", "audio card render failed: ${e.message}"); null }
+
+    /*
+     * Put the now-playing card up and take the video surface away. Call AFTER currentType is set (the
+     * setter clears audioOnly). Any #298 cover is abandoned: an audio file never renders a first
+     * frame, so onRenderedFirstFrame would never take it down and the outgoing still would sit there
+     * for COVER_MAX_MS instead of the card.
+     */
+    private fun showAudioCard(card: Bitmap) {
+        audioOnly = true
+        coverGeneration = -1L
+        mainHandler.removeCallbacks(clearCoverTimeout)
+        playerView.visibility = android.view.View.GONE
+        imageView.scaleType = ImageView.ScaleType.CENTER_CROP   // the card is drawn at the stage's aspect
+        try { imageView.setImageBitmap(card) } catch (e: Throwable) { Log.e("MediaPlayerManager", "audio card mount failed: ${e.message}") }
+        imageView.visibility = android.view.View.VISIBLE
+    }
+
     fun playVideo(file: File, muted: Boolean = false, transition: TransitionSpec? = null) {
         // image->video / video->video wipe: extract the incoming clip's first frame OFF the main thread,
         // wipe from the outgoing frame into it, then warm-mount the real video (which starts from frame 0,
         // matching the wipe's `to`). Any failure hard-cuts to the plain mount. Local files only — remote
-        // streams (playVideoFromUrl) keep the plain path.
-        if (transition != null && transitionsActive()) {
+        // streams (playVideoFromUrl) keep the plain path. A clip bound for the native plane hard-cuts
+        // in: the wipe overlay and a SurfaceView do not stack reliably, and nothing could wipe back
+        // out of it anyway (no TextureView frame to grab).
+        if (transition != null && transitionsActive() && !nativeEligible(fisheye = false, audio = false)) {
             val from = captureCurrentFrame()
             if (from != null) {
                 Thread {
@@ -855,10 +1027,13 @@ class MediaPlayerManager(
         mountVideo(file, muted)
     }
 
-    private fun mountVideo(file: File, muted: Boolean = false) {
+    private fun mountVideo(file: File, muted: Boolean = false, audioCard: Bitmap? = null) {
         val myGeneration = ++mountGeneration
         // #298: grab the outgoing frame BEFORE currentType moves — captureCurrentFrame() reads it.
-        coverSwitchGap(myGeneration)
+        // Not for audio: it shows its card at once and never renders a frame to take a cover down.
+        if (audioCard == null) coverSwitchGap(myGeneration)
+        // After the cover: coverSwitchGap grabs the OUTGOING frame from the view it is still in.
+        selectVideoView(nativeEligible(fisheye = false, audio = audioCard != null))
         stall.reset()             // a new item starts its own stall clock
         stopYoutubeIfPlaying()
         stopLiveInputIfPlaying()
@@ -866,9 +1041,11 @@ class MediaPlayerManager(
         currentWidgetUrl = null   // surface reused - a later widget show must reload
 
         // Show player. The ImageView stays up as the freeze-frame if coverSwitchGap took it, and is
-        // hidden again by onRenderedFirstFrame.
-        playerView.visibility = android.view.View.VISIBLE
-        if (coverGeneration != myGeneration) imageView.visibility = android.view.View.GONE
+        // hidden again by onRenderedFirstFrame. Audio: the card instead, and no video surface.
+        if (audioCard != null) showAudioCard(audioCard) else {
+            playerView.visibility = android.view.View.VISIBLE
+            if (coverGeneration != myGeneration) imageView.visibility = android.view.View.GONE
+        }
         youtubeWebView?.visibility = android.view.View.GONE
 
         // Warm swap: if this exact file was preloaded, promote the parked player instead of a cold
@@ -883,7 +1060,7 @@ class MediaPlayerManager(
             exoPlayer = pp
             preloadPlayer = old
             pp.apply {
-                volume = if (muted || wallMute || triggerMute) 0f else 1f
+                volume = if (mountMuted(muted)) 0f else 1f
                 repeatMode = if (videoLooping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                 // #333: a parked player that is still IDLE was never prepared (or lost its
                 // prepare); playWhenReady alone would leave it sitting on 0:00 forever.
@@ -905,9 +1082,9 @@ class MediaPlayerManager(
         }
         if (fisheyePlayer) rebuildActivePlayer(null)
 
-        Log.i("MediaPlayerManager", "Playing video: ${file.absolutePath} (muted=$muted)")
+        Log.i("MediaPlayerManager", "Playing ${if (audioCard != null) "audio" else "video"}: ${file.absolutePath} (muted=$muted)")
         exoPlayer?.apply {
-            volume = if (muted || wallMute || triggerMute) 0f else 1f
+            volume = if (mountMuted(muted)) 0f else 1f
             setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
             prepare()
             playWhenReady = true
@@ -952,6 +1129,7 @@ class MediaPlayerManager(
         mountGeneration++
         stop()
         playerView.visibility = android.view.View.GONE
+        nativePlayerView?.visibility = android.view.View.GONE
         imageView.visibility = android.view.View.GONE
     }
 
@@ -990,11 +1168,13 @@ class MediaPlayerManager(
     // previously this method ignored so YouTube could never be un/muted live. Images/
     // widgets are silent. Persistence across the next play comes from the playlist
     // payload's per-item `muted` (honored in playVideo/playYoutube). Main thread only.
+    // The toggle changes only the item's OWN mute; wall/trigger/talk still hold (effectiveMuted).
     fun setVideoMuted(muted: Boolean) {
+        itemMuted = muted
+        if (currentType == MediaType.WIDGET) widgetMuted = muted   // the queue chime (QueueChimeBridge)
         when (currentType) {
-            MediaType.VIDEO -> exoPlayer?.volume = if (muted) 0f else 1f
-            MediaType.YOUTUBE -> setYoutubeMuted(muted)   // #129: was a no-op for YouTube
-            MediaType.LIVE_INPUT -> liveInput?.setMuted(muted)
+            // #129: YouTube was a no-op here once; it goes through the same derivation now.
+            MediaType.VIDEO, MediaType.YOUTUBE, MediaType.LIVE_INPUT -> applyEffectiveMute()
             else -> {}
         }
     }
@@ -1028,7 +1208,7 @@ class MediaPlayerManager(
      */
     fun setWallMute(mute: Boolean) {
         wallMute = mute
-        if (mute) exoPlayer?.volume = 0f
+        applyEffectiveMute()
     }
 
     /**
@@ -1041,8 +1221,7 @@ class MediaPlayerManager(
     fun setTriggerMute(mute: Boolean) {
         if (triggerMute == mute) return
         triggerMute = mute
-        exoPlayer?.volume = if (triggerMute || talkMute || wallMute) 0f else 1f
-        setYoutubeMuted(youtubeMuted || triggerMute || talkMute)
+        applyEffectiveMute()
     }
 
     /**
@@ -1053,11 +1232,17 @@ class MediaPlayerManager(
      */
     private var talkMute = false
     private var talkPausedByUs = false
+    /**
+     * May anything on this screen make a sound right now, apart from each item's own mute: not a wall
+     * follower, no trigger alarm covering the screen, no talk/PA call. The queue chime asks this
+     * (in a zone too, through ZoneManager.mayBeHeard).
+     */
+    fun mayBeHeard(): Boolean = !(wallMute || triggerMute || talkMute)
+
     fun setTalkMute(mute: Boolean) {
         if (talkMute == mute) return
         talkMute = mute
-        exoPlayer?.volume = if (triggerMute || talkMute || wallMute) 0f else 1f
-        setYoutubeMuted(youtubeMuted || triggerMute || talkMute)
+        applyEffectiveMute()
         // Pause the video for a clear "announcement in progress" cue; only resume what WE paused, so
         // a player parked for another reason (group-sync buffering) is left alone.
         try {
@@ -1085,23 +1270,27 @@ class MediaPlayerManager(
      * swapped); rotating about its own centre then cancels the stage's turn exactly.
      */
     fun setVideoCounterTurn(deg: Float, screenW: Int, screenH: Int) {
-        val lp = playerView.layoutParams ?: return
+        // Always the texture view: a counter-turned clip never goes to the native plane (a
+        // SurfaceView ignores the rotation), see NativeVideoPlane.
+        counterTurnDeg = deg
+        val v = texturePlayerView
+        val lp = v.layoutParams ?: return
         if (deg == 0f) {
-            if (playerView.rotation == 0f && lp.width == android.view.ViewGroup.LayoutParams.MATCH_PARENT) return
+            if (v.rotation == 0f && lp.width == android.view.ViewGroup.LayoutParams.MATCH_PARENT) return
             lp.width = android.view.ViewGroup.LayoutParams.MATCH_PARENT
             lp.height = android.view.ViewGroup.LayoutParams.MATCH_PARENT
-            playerView.layoutParams = lp
-            playerView.rotation = 0f
-            playerView.translationX = 0f
-            playerView.translationY = 0f
+            v.layoutParams = lp
+            v.rotation = 0f
+            v.translationX = 0f
+            v.translationY = 0f
             return
         }
         lp.width = screenW
         lp.height = screenH
-        playerView.layoutParams = lp
-        playerView.translationX = (screenH - screenW) / 2f
-        playerView.translationY = (screenW - screenH) / 2f
-        playerView.rotation = -deg
+        v.layoutParams = lp
+        v.translationX = (screenH - screenW) / 2f
+        v.translationY = (screenW - screenH) / 2f
+        v.rotation = -deg
     }
 
     /**

@@ -31,6 +31,7 @@ import androidx.core.content.ContextCompat
 import androidx.media3.ui.PlayerView
 import com.remotedisplay.player.data.ContentCache
 import com.remotedisplay.player.data.ServerConfig
+import com.remotedisplay.player.player.MediaKind
 import com.remotedisplay.player.player.MediaPlayerManager
 import com.remotedisplay.player.player.TransitionGLView
 import com.remotedisplay.player.player.TransitionGeometry
@@ -76,6 +77,15 @@ class MainActivity : AppCompatActivity() {
     private var offlinePlanJson: org.json.JSONObject? = null
     private var offlinePlanAppliedKey: String? = null
     private var offlinePlanTick: Runnable? = null
+    /*
+     * The offline plan / playlist cache work that rides every live payload (~every 60 s): parsing the
+     * plan, a cacheDir lookup per dependency, and EncryptedSharedPreferences writes. All of it used to
+     * run on the main thread. One background thread does it now, in payload order; only applying the
+     * result touches main. `offlinePlanGen` (main thread) drops a result a newer payload superseded.
+     * Writes compare against the stored value (read on the executor) and skip an unchanged rewrite.
+     */
+    private val offlinePersistExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var offlinePlanGen = 0
     private val webHealth = com.remotedisplay.player.player.OfflineGate.WebHealth()
     private lateinit var screenshotCapture: ScreenshotCapture
     private lateinit var touchInjector: TouchInjector
@@ -106,6 +116,7 @@ class MainActivity : AppCompatActivity() {
     private var triggerSweep: Runnable? = null
 
     private lateinit var playerView: PlayerView
+    private lateinit var nativePlayerView: PlayerView   // NativeVideoPlane: the SurfaceView twin
     private lateinit var imageView: ImageView
     private lateinit var statusOverlay: View
     private lateinit var statusText: TextView
@@ -250,6 +261,8 @@ class MainActivity : AppCompatActivity() {
         touchInjector = TouchInjector()
 
         playerView = findViewById(R.id.playerView)
+        nativePlayerView = findViewById(R.id.nativePlayerView)
+        nativePlayerView.useController = false
         imageView = findViewById(R.id.imageView)
         statusOverlay = findViewById(R.id.statusOverlay)
         statusText = findViewById(R.id.statusText)
@@ -319,9 +332,13 @@ class MainActivity : AppCompatActivity() {
             this, pipLayout, contentCache,
             setBaseAudioSuppressed = { on ->
                 try { if (::mediaPlayer.isInitialized) mediaPlayer.setTriggerMute(on) } catch (e: Throwable) { }
-                try { slideAudioPlayer?.setMuted(on) } catch (e: Throwable) { }
-            }
-        ) { level, message -> wsService?.sendLog("trigger", level, message) }
+                try { slideAudioPlayer?.setTriggerMuted(on) } catch (e: Throwable) { }
+            },
+            log = { level, message -> wsService?.sendLog("trigger", level, message) },
+            // #845: an alert outranks a screen share. While any trigger is on screen every share tile,
+            // the meeting-room code and the share sound give way; sessions stay connected.
+            onPresence = { on -> com.remotedisplay.player.remote.ScreenShareBus.suppress(on) }
+        )
         /*
          * ⚠️ The trigger stack is ASSEMBLED HERE, in the Activity, because the trigger overlay is a
          * View and cannot live anywhere else. The inbound control door (Goal B part 3) shares its
@@ -365,6 +382,8 @@ class MainActivity : AppCompatActivity() {
                 playlistController.onVideoComplete()
             }
         )
+        // The queue chime in a zone obeys the same screen-wide silence as everything else.
+        zoneManager?.mayBeHeard = { !::mediaPlayer.isInitialized || mediaPlayer.mayBeHeard() }
         campaignPlayer = CampaignPlayer(
             stage = rootView,
             zones = { zoneManager },
@@ -382,9 +401,11 @@ class MainActivity : AppCompatActivity() {
         wallZones = WallZoneRenderer(
             context = this,
             root = rootView as FrameLayout,
-            stageIndex = { (rootView as ViewGroup).indexOfChild(youtubeWebView) + 1 },
+            // Looked up by id each time: the fullscreen WebView is replaced if its renderer dies.
+            stageIndex = { (rootView as ViewGroup).indexOfChild(findViewById<android.webkit.WebView>(R.id.youtubeWebView)) + 1 },
             syncedNow = { syncedNowMs() },
-            report = { msg -> wsService?.sendLog("sync", "info", msg) }
+            report = { msg -> wsService?.sendLog("sync", "info", msg) },
+            mayBeHeard = { !::mediaPlayer.isInitialized || mediaPlayer.mayBeHeard() },
         )
 
         // Setup playlist controller
@@ -475,7 +496,8 @@ class MainActivity : AppCompatActivity() {
         // Setup media player
         mediaPlayer = MediaPlayerManager(
             context = this,
-            playerView = playerView,
+            texturePlayerView = playerView,
+            nativePlayerView = nativePlayerView,
             imageView = imageView,
             youtubeWebView = youtubeWebView,
             onVideoComplete = { playlistController.onVideoComplete() },
@@ -550,9 +572,10 @@ class MainActivity : AppCompatActivity() {
             report = { msg -> wsService?.sendLog("sync", "info", msg) },
             // Double buffer: warm the NEXT clip's second player if it's a locally-cached video, so the
             // boundary switch is a warm swap (no black hold). Non-video / uncached items just skip it.
+            // An audio file plays on the same clip player (MediaKind), so it warms the same way.
             onPreloadNext = { idx ->
                 val next = playlistController.itemAt(idx)
-                if (next != null && !next.isRemote && next.mimeType.startsWith("video/")) {
+                if (next != null && !next.isRemote && MediaKind.playsAsClip(next.mimeType)) {
                     contentCache.getCachedFile(next.contentId)?.let { mediaPlayer.preloadVideo(it) }
                 }
             }
@@ -572,13 +595,22 @@ class MainActivity : AppCompatActivity() {
         // armed below paints its standby once the service binds offline).
         offlinePlanJson = com.remotedisplay.player.player.OfflinePlan.read(config.cachedOfflinePlan)
         val planSelection = com.remotedisplay.player.player.OfflinePlan.select(offlinePlanJson, System.currentTimeMillis())
+        val planPayload = if (planSelection.valid) planSelection.state?.optJSONObject("payload") else null
+        // Overlaid on the last live payload (mergeOfflineState), so the cold start keeps its timezone,
+        // wall and group as well as the state's own content.
         val cachedJson = if (planSelection.valid) {
-            (planSelection.state?.optJSONObject("payload")?.toString()) ?: ""
+            planPayload?.let { mergeOfflineState(it).toString() } ?: ""
         } else config.cachedPlaylist
         // Seed the driver's "what is on screen" to the interval we are about to render, so a periodic
         // re-tick inside the same interval does not needlessly reload it; a real boundary still does.
         offlinePlanAppliedKey = if (planSelection.valid) intervalKey(planSelection.interval) else null
-        if (planSelection.valid && cachedJson.isEmpty()) {
+        // A gap's state row is usually a REAL payload with no assignments (just default_content):
+        // keying the gap branch on an empty string missed it, the restore below skips an empty list,
+        // and the applied key above stopped the driver retrying — "Connecting..." until the next
+        // boundary instead of the standby image.
+        val planIsGap = planSelection.valid &&
+            (planPayload == null || (planPayload.optJSONArray("assignments")?.length() ?: 0) == 0)
+        if (planIsGap) {
             // Cold boot during a scheduled gap (or an interval whose state carries no assignments):
             // paint the plan's standby/idle, NEVER the last non-empty playlist. The default image was
             // pre-cached when the plan committed, so it renders with no server; otherwise idle text.
@@ -810,22 +842,67 @@ class MainActivity : AppCompatActivity() {
     private fun intervalKey(interval: org.json.JSONObject?): String =
         interval?.let { it.optLong("start_utc_ms").toString() } ?: "none"
 
+    /*
+     * ⚠️ A plan state is a TRIMMED payload, not a whole one. The server keeps only these keys
+     * (offlineStatePayload in server/ws/deviceSocket.js); onPlaylistUpdate reads every OTHER key's
+     * absence as "turn it off" — so replaying a bare state disabled LAN triggers and audience
+     * counting, dropped the timezone (per-item dayparting fell back to the device clock), took a
+     * wall member out of tiling and a sync group out of sync at every boundary, and then saved that
+     * stripped payload as the offline cache. The state is authoritative for its own keys and nothing
+     * else: overlay it on the last live payload, and mark it so it is never cached as live.
+     */
+    private val offlineStateKeys = listOf("assignments", "layout", "orientation", "background_color", "playback_order", "default_content")
+
+    private fun mergeOfflineState(state: org.json.JSONObject): org.json.JSONObject {
+        val base = try {
+            if (config.cachedPlaylist.isNotEmpty()) org.json.JSONObject(config.cachedPlaylist) else org.json.JSONObject()
+        } catch (e: Throwable) { org.json.JSONObject() }
+        // Never re-adopt a (possibly stale) plan from the cache, and never replay a suspension notice.
+        for (k in listOf("offline_plan", "suspended", "message", "detail")) base.remove(k)
+        for (k in offlineStateKeys) {
+            if (state.has(k)) base.put(k, state.opt(k)) else base.remove(k)
+        }
+        if (!base.has("assignments")) base.put("assignments", org.json.JSONArray())
+        // Keep the driver's OFFLINE_STATE_TAG (#855): the replay must not re-apply native_video.
+        if (state.optBoolean(OFFLINE_STATE_TAG, false)) base.put(OFFLINE_STATE_TAG, true) else base.remove(OFFLINE_STATE_TAG)
+        base.put(OFFLINE_REPLAY_KEY, true)
+        return base
+    }
+
     /** Adopt (or clear) the plan from a live payload. Commits only a fully-cached plan. */
     private fun onLiveOfflinePlan(plan: org.json.JSONObject?) {
-        val parsed = com.remotedisplay.player.player.OfflinePlan.read(plan)
+        // Snapshot on main (the payload object stays the main thread's); everything else runs on
+        // offlinePersistExecutor: one parse, the dependency check, and the prefs write.
+        val raw = plan?.toString()
+        val gen = ++offlinePlanGen
+        try {
+            offlinePersistExecutor.execute { prepareOfflinePlan(raw, gen) }
+        } catch (e: Throwable) { Log.w("MainActivity", "offline plan: executor rejected: ${e.message}") }
+    }
+
+    /** offlinePersistExecutor: parse once, check dependencies, persist if changed; then apply on main. */
+    private fun prepareOfflinePlan(raw: String?, gen: Int) {
+        val parsed = com.remotedisplay.player.player.OfflinePlan.read(raw)
+        // Compared with what is actually stored (read here, off the main thread), not an in-memory
+        // memo: other paths clear these prefs (unpair, cache clear), and a memo would then skip a
+        // rewrite of an unchanged plan and leave the offline copy empty.
+        val stored = config.cachedOfflinePlan
         if (parsed == null) {
             // Null / unusable: no plan applies (an override, a corporate mandate, or no schedules).
             // Drop any committed plan so it cannot be resurrected offline, and stop driving.
-            if (config.cachedOfflinePlan.isNotEmpty()) config.cachedOfflinePlan = ""
-            offlinePlanJson = null
-            offlinePlanAppliedKey = null
-            cancelOfflinePlanTick()
+            if (stored.isNotEmpty()) config.cachedOfflinePlan = ""
+            handler.post {
+                if (gen != offlinePlanGen) return@post
+                offlinePlanJson = null
+                offlinePlanAppliedKey = null
+                cancelOfflinePlanTick()
+            }
             return
         }
         // Pre-cache every state's file media (current AND future intervals). ensure() is idempotent
         // and single-flight, so this is safe to run on every payload. Widgets/remote/streams need the
         // network regardless and are not file dependencies, so they never block a commit.
-        var allCached = true
+        val missing = ArrayList<org.json.JSONObject>()
         for (item in com.remotedisplay.player.player.OfflinePlan.dependencies(parsed)) {
             val widgetId = if (item.isNull("widget_id")) "" else item.optString("widget_id", "")
             if (widgetId.isNotEmpty()) continue
@@ -833,30 +910,42 @@ class MainActivity : AppCompatActivity() {
             if (contentId.isEmpty()) continue
             val remoteUrl = if (item.isNull("remote_url")) null else item.optString("remote_url", null)
             if (!remoteUrl.isNullOrEmpty()) continue
-            val rev = item.optLong("content_rev", 0L)
-            if (!contentCache.isContentCached(contentId, rev)) {
-                allCached = false
-                if (::downloadCoordinator.isInitialized) {
-                    downloadCoordinator.ensure(contentId, item.optString("filename", "content"), rev)
-                }
-            }
+            if (!contentCache.isContentCached(contentId, item.optLong("content_rev", 0L))) missing.add(item)
         }
         // Commit only a COMPLETE plan: a future interval must never roll in to missing media. Until
         // every dependency is on disk, keep the previously committed plan (itself complete) and let
-        // the downloads above finish; the next payload re-checks and commits when they are ready.
-        if (!allCached) {
-            Log.i("MainActivity", "Offline plan incomplete (caching future media); retaining prior plan")
-            return
+        // the downloads finish; the next payload re-checks and commits when they are ready.
+        if (missing.isEmpty() && raw != stored) config.cachedOfflinePlan = raw!!
+        handler.post {
+            if (::downloadCoordinator.isInitialized) {
+                for (item in missing) {
+                    downloadCoordinator.ensure(item.optString("content_id", ""), item.optString("filename", "content"), item.optLong("content_rev", 0L))
+                }
+            }
+            if (gen != offlinePlanGen) return@post
+            if (missing.isNotEmpty()) {
+                Log.i("MainActivity", "Offline plan incomplete (caching future media); retaining prior plan")
+                return@post
+            }
+            offlinePlanJson = parsed
+            // Reconcile the on-screen state to the plan on the next tick (a reconnecting panel that just
+            // got a fresh plan should honour its boundaries), but let the live payload we are handling
+            // paint the current instant.
+            offlinePlanAppliedKey = intervalKey(
+                com.remotedisplay.player.player.OfflinePlan.select(parsed, System.currentTimeMillis()).interval
+            )
+            armOfflinePlanDriver(applyNow = false)
         }
-        config.cachedOfflinePlan = parsed.toString()
-        offlinePlanJson = parsed
-        // Reconcile the on-screen state to the plan on the next tick (a reconnecting panel that just
-        // got a fresh plan should honour its boundaries), but let the live payload we are handling
-        // paint the current instant.
-        offlinePlanAppliedKey = intervalKey(
-            com.remotedisplay.player.player.OfflinePlan.select(parsed, System.currentTimeMillis()).interval
-        )
-        armOfflinePlanDriver(applyNow = false)
+    }
+
+    /** Cache the playlist for offline cold start: off the main thread, and only when it changed. */
+    private fun persistCachedPlaylist(json: String) {
+        try {
+            offlinePersistExecutor.execute {
+                // Against the stored value, not a memo (see prepareOfflinePlan).
+                if (json != config.cachedPlaylist) config.cachedPlaylist = json
+            }
+        } catch (e: Throwable) { config.cachedPlaylist = json }
     }
 
     private fun armOfflinePlanDriver(applyNow: Boolean) {
@@ -907,11 +996,13 @@ class MainActivity : AppCompatActivity() {
         if (!sel.valid) return
         val key = intervalKey(sel.interval)
         if (key == offlinePlanAppliedKey) return // already showing this interval's state
-        val payload = sel.state?.optJSONObject("payload")
+        // Tagged on a copy, so the stored plan is untouched: see OFFLINE_STATE_TAG.
+        val payload = sel.state?.optJSONObject("payload")?.let { p -> try { JSONObject(p.toString()).put(OFFLINE_STATE_TAG, true) } catch (_: Throwable) { p } }
         if (payload != null) {
             val cb = wsService?.onPlaylistUpdate ?: return // service not bound yet; retry next tick
             offlinePlanAppliedKey = key
-            handler.post { try { cb.invoke(payload) } catch (e: Throwable) { Log.w("MainActivity", "offline plan apply failed: ${e.message}") } }
+            val merged = mergeOfflineState(payload)
+            handler.post { try { cb.invoke(merged) } catch (e: Throwable) { Log.w("MainActivity", "offline plan apply failed: ${e.message}") } }
         } else {
             // A gap with no default state row: show idle, never the last playlist.
             offlinePlanAppliedKey = key
@@ -990,7 +1081,10 @@ class MainActivity : AppCompatActivity() {
             screen = rect("screen_rect"),
             player = rect("player_rect"),
             isLeader = wc.optBoolean("is_leader", false),
-            rotation = wc.optInt("rotation", 0)
+            rotation = wc.optInt("rotation", 0),
+            // GHSA-rvxj 3.7: absent on servers that do not send it; see WallController.acceptsSyncFrom.
+            leaderDeviceId = if (wc.isNull("leader_device_id")) null
+                             else wc.optString("leader_device_id", "").ifEmpty { null }
         )
     }
 
@@ -1232,8 +1326,10 @@ class MainActivity : AppCompatActivity() {
              * and arrives as an ordinary update — but it is applied to PLAYBACK by the controller
              * below. What survives on disk is the last payload we could actually have played.
              */
-            if (assignments.length() > 0) {
-                config.cachedPlaylist = data.toString()
+            if (data.optBoolean(OFFLINE_REPLAY_KEY, false)) {
+                // A replayed plan state (mergeOfflineState) is not a live answer: keep the live cache.
+            } else if (assignments.length() > 0) {
+                persistCachedPlaylist(data.toString())
             } else {
                 Log.i("MainActivity", "Empty playlist payload — keeping the previous offline cache")
             }
@@ -1294,6 +1390,11 @@ class MainActivity : AppCompatActivity() {
             }
             applyOrientation(data.optString("orientation", "landscape"))
             applyBackground(data)
+            // NativeVideoPlane: the display's "native 4K video" setting. The server sends
+            // `native_video: true` only when it is on, so a live payload without it means off. An
+            // offline-schedule state (deviceSocket offlineStatePayload) is a subset of the payload
+            // that never carries it, so it is tagged in driveOfflinePlan and leaves the setting alone.
+            if (!data.optBoolean(OFFLINE_STATE_TAG, false) && ::mediaPlayer.isInitialized) mediaPlayer.setNativeVideo(data.optBoolean("native_video", false))
 
             // Check for multi-zone layout
             val layoutObj = if (data.isNull("layout")) null else data.optJSONObject("layout")
@@ -1514,20 +1615,25 @@ class MainActivity : AppCompatActivity() {
             contentCache.deleteContent(contentId)
             bundleCache.delete(contentId)          // its render lives in a separate store, so it needs saying
             playlistController.removeContent(contentId)
-            // Update cached playlist to reflect deletion
-            try {
-                val cached = JSONObject(config.cachedPlaylist)
-                val arr = cached.optJSONArray("assignments")
-                if (arr != null) {
-                    val filtered = org.json.JSONArray()
-                    for (i in 0 until arr.length()) {
-                        val item = arr.getJSONObject(i)
-                        if (item.optString("content_id") != contentId) filtered.put(item)
+            // Update cached playlist to reflect deletion. Read-modify-write on the persist thread, so
+            // it lands after (and filters) any playlist write still queued there.
+            val updateCache = Runnable {
+                try {
+                    val cached = JSONObject(config.cachedPlaylist)
+                    val arr = cached.optJSONArray("assignments")
+                    if (arr != null) {
+                        val filtered = org.json.JSONArray()
+                        for (i in 0 until arr.length()) {
+                            val item = arr.getJSONObject(i)
+                            if (item.optString("content_id") != contentId) filtered.put(item)
+                        }
+                        cached.put("assignments", filtered)
+                        val json = cached.toString()
+                        config.cachedPlaylist = json
                     }
-                    cached.put("assignments", filtered)
-                    config.cachedPlaylist = cached.toString()
-                }
-            } catch (_: Exception) {}
+                } catch (_: Exception) {}
+            }
+            try { offlinePersistExecutor.execute(updateCache) } catch (_: Throwable) { updateCache.run() }
         }
 
         wsService?.onScreenshotRequest = {
@@ -1565,7 +1671,7 @@ class MainActivity : AppCompatActivity() {
         val applyDuck = {
             val on = talkDucked || shareDucked
             try { if (::mediaPlayer.isInitialized) mediaPlayer.setTalkMute(on) } catch (e: Throwable) { }
-            try { slideAudioPlayer?.setMuted(on) } catch (e: Throwable) { }
+            try { slideAudioPlayer?.setTalkMuted(on) } catch (e: Throwable) { }
         }
         wsService?.onTalkDuck = { on -> talkDucked = on; applyDuck() }
         wsService?.onShareDuck = { on -> shareDucked = on; applyDuck() }
@@ -1771,8 +1877,13 @@ class MainActivity : AppCompatActivity() {
         // otherwise it's already persisted server-side and lands via the next playlist update.
         wsService?.onMuteChanged = { data ->
             val contentId = if (data.isNull("content_id")) "" else data.optString("content_id", "")
+            val widgetId = if (data.isNull("widget_id")) "" else data.optString("widget_id", "")
             val current = playlistController.currentContentId ?: ""
-            if (contentId.isNotEmpty() && contentId == current && ::mediaPlayer.isInitialized) {
+            // A widget item has no content_id; the server names it by widget_id (lib/mute-sync.js).
+            // Its mute silences the "Now serving" chime (QueueChimeBridge).
+            val isCurrent = if (contentId.isNotEmpty()) contentId == current
+                else widgetId.isNotEmpty() && widgetId == playlistController.currentItem?.widgetId
+            if (isCurrent && ::mediaPlayer.isInitialized) {
                 mediaPlayer.setVideoMuted(data.optBoolean("muted", false))
             }
         }
@@ -1872,7 +1983,7 @@ class MainActivity : AppCompatActivity() {
                 com.remotedisplay.player.util.WidgetUrls.transparentParam(item.transparentBg) +
                 com.remotedisplay.player.util.WidgetUrls.panelFragment(item.widgetPanel)
             Log.i("MainActivity", "Playing widget fullscreen: ${url.substringBefore('#')}")
-            mediaPlayer.showWidget(url)
+            mediaPlayer.showWidget(url, item.muted)
             wsService?.sendPlaybackState(item.contentId.ifEmpty { item.widgetId ?: "" }, 0f)
             return
         }
@@ -1915,6 +2026,9 @@ class MainActivity : AppCompatActivity() {
                 applyVideoTurn(item)
                 mediaPlayer.playVideoFromUrl(item.remoteUrl!!, item.muted, item.tlsSelfSigned,
                     item.fisheye?.let { com.remotedisplay.player.player.Fisheye.View(it, item.contentId) }) // remote video: plain (no wipe)
+            } else if (MediaKind.isAudio(item.mimeType)) {
+                // A remote audio URL: streamed on the clip player, on the now-playing card.
+                mediaPlayer.playAudioFromUrl(item.remoteUrl!!, item.muted, MediaKind.audioTitle(item.filename))
             } else if (item.mimeType.startsWith("image/")) {
                 mediaPlayer.showImageFromUrl(item.remoteUrl!!, item.transition)
             }
@@ -2005,6 +2119,10 @@ class MainActivity : AppCompatActivity() {
             // A counter-turned view cannot be composited into a wipe (the snapshot is the stage's).
             val turn = applyVideoTurn(item)
             mediaPlayer.playVideo(file, item.muted, if (turn != 0f) null else item.transition)
+        } else if (MediaKind.isAudio(item.mimeType)) {
+            // An uploaded audio file (MediaKind): the clip path with no picture, on the now-playing
+            // card. It used to land in the else below and be skipped.
+            mediaPlayer.playAudio(file, item.muted, MediaKind.audioTitle(item.filename), item.transition)
         } else if (item.mimeType.startsWith("image/")) {
             mediaPlayer.showImage(file, item.transition)
         } else {
@@ -2071,6 +2189,7 @@ class MainActivity : AppCompatActivity() {
         if (::mediaPlayer.isInitialized) mediaPlayer.stop()
         playlistController.stop()
         playerView.visibility = View.GONE
+        nativePlayerView.visibility = View.GONE
         imageView.visibility = View.GONE
         val zm = zoneManager ?: return
         when (step) {
@@ -2094,6 +2213,7 @@ class MainActivity : AppCompatActivity() {
         if (::mediaPlayer.isInitialized) mediaPlayer.stop()
         playlistController.stop()
         playerView.visibility = View.GONE
+        nativePlayerView.visibility = View.GONE
         imageView.visibility = View.GONE
         zoneManager?.setupZones(layoutZones, layoutId)
         zoneManager?.renderAssignments(assignments, config.serverUrl, contentCache, config.deviceId)
@@ -2126,6 +2246,7 @@ class MainActivity : AppCompatActivity() {
             if (::mediaPlayer.isInitialized) mediaPlayer.stop()
             playlistController.stop()
             playerView.visibility = View.GONE
+            nativePlayerView.visibility = View.GONE
             imageView.visibility = View.GONE
         }
         val key = WallZones.configKey(cfg.wallId, cfg.isLeader, cfg.rotation, cfg.screen, cfg.player, true, audio)
@@ -2806,6 +2927,7 @@ class MainActivity : AppCompatActivity() {
         // which presents as "triggers stopped working after an app restart".
         try { triggerSweep?.let { handler.removeCallbacks(it) } } catch (e: Throwable) { }
         try { cancelOfflinePlanTick() } catch (e: Throwable) { } // #818: the self-re-arming plan tick
+        try { offlinePersistExecutor.shutdown() } catch (e: Throwable) { } // queued writes still finish
         try { triggerManager?.stop() } catch (e: Throwable) { }
         triggerManager = null
         try { audience?.onDestroy() } catch (e: Throwable) { }
@@ -2892,6 +3014,11 @@ class MainActivity : AppCompatActivity() {
         // The routine refresh lands every ~60s with an unchanged playlist; a sweep then has nothing
         // new to decide, so it runs on a real change or at most this often.
         const val CACHE_SWEEP_EVERY_MS = 30L * 60 * 1000
+        // Marks a payload replayed from the offline plan (driveOfflinePlan). Those are a subset of
+        // the live payload, so a field they never carry (native_video) must not be read as "off".
+        const val OFFLINE_STATE_TAG = "__st_offline_state"
+        // Marks a payload the offline-plan driver built (mergeOfflineState); the server never sends it.
+        const val OFFLINE_REPLAY_KEY = "_st_offline_replay"
     }
 }
 

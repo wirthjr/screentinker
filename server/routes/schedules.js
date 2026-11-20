@@ -158,13 +158,15 @@ function scheduleTargetRefusal(req, res, deviceId, groupId, wallId = null) {
 }
 
 // A wall keeps ONE clock for its schedules, or its panels could switch an hour apart: the leader's
-// zone, else the oldest member that reports one (the group rule).
+// zone, else the oldest member that reports one (the group rule). ⚠️ devices.timezone DEFAULTS to
+// 'UTC', so 'UTC' there means "unset" (effectiveDeviceTz) — filter it the way services/scheduler.js
+// wallClockTz does, or every member qualifies and the oldest one's null wins.
 function wallTz(wallId) {
   const wall = db.prepare('SELECT leader_device_id FROM video_walls WHERE id = ?').get(wallId);
   const leader = wall && wall.leader_device_id ? db.prepare('SELECT timezone, reported_timezone FROM devices WHERE id = ?').get(wall.leader_device_id) : null;
   return effectiveDeviceTz(leader) || effectiveDeviceTz(db.prepare(`SELECT d.timezone, d.reported_timezone FROM devices d
     JOIN video_wall_devices m ON m.device_id = d.id
-    WHERE m.wall_id = ? AND COALESCE(d.timezone, d.reported_timezone) IS NOT NULL
+    WHERE m.wall_id = ? AND COALESCE(NULLIF(d.timezone, 'UTC'), d.reported_timezone) IS NOT NULL
     ORDER BY d.created_at LIMIT 1`).get(wallId));
 }
 // A group's clock: its leader's zone, else the oldest member that reports one (the wall rule).
@@ -172,7 +174,7 @@ function groupTz(groupId, leaderDeviceId) {
   const leader = leaderDeviceId ? db.prepare('SELECT timezone, reported_timezone FROM devices WHERE id = ?').get(leaderDeviceId) : null;
   return effectiveDeviceTz(leader) || effectiveDeviceTz(db.prepare(`SELECT d.timezone, d.reported_timezone FROM devices d
     JOIN device_group_members m ON m.device_id = d.id
-    WHERE m.group_id = ? AND COALESCE(d.timezone, d.reported_timezone) IS NOT NULL
+    WHERE m.group_id = ? AND COALESCE(NULLIF(d.timezone, 'UTC'), d.reported_timezone) IS NOT NULL
     ORDER BY d.created_at LIMIT 1`).get(groupId));
 }
 // The workspace's zone, where the column exists (routes/embedded.js reads it the same way).
@@ -208,6 +210,29 @@ function wallClockTimes(body, tz) {
     values[f] = `${L.y}-${p2(L.mo)}-${p2(L.day)}T${p2(Math.floor(L.min / 60))}:${p2(L.min % 60)}`;
   }
   return { values };
+}
+
+/*
+ * A ONE-OFF's window, as the engine will read it. The form has two times and no end date, and an
+ * end earlier than the start means "through midnight" (a repeating schedule has always been read
+ * that way, and the calendar draws a one-off the same). But the engine compares a one-off as two
+ * full stamps, so both on one date with the end first is a window nothing is ever inside: saved,
+ * drawn as overnight, never run. Stored instead with the end on the following day, which every
+ * evaluator (server tick, preview, the players' offline plans) already understands.
+ * Returns { end } (the end to store, when it has to differ) or { error } or {}.
+ */
+const STAMP_RE = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}:\d{2})(.*)$/;
+function oneOffWindow(start, end, recurrence) {
+  if (recurrence) return {};
+  const s = STAMP_RE.exec(String(start || '').trim()), e = STAMP_RE.exec(String(end || '').trim());
+  if (!s || !e) return {};
+  const sDate = s.slice(1, 4).join('-'), eDate = e.slice(1, 4).join('-');
+  if (eDate < sDate) return { error: 'end_time is before start_time. A schedule has to end after it starts.' };
+  if (eDate > sDate || e[4] >= s[4]) return {};
+  const next = new Date(Date.UTC(Number(e[1]), Number(e[2]) - 1, Number(e[3]) + 1));
+  if (Number.isNaN(next.getTime())) return {};
+  const sep = String(end).trim().charAt(10);
+  return { end: next.toISOString().slice(0, 10) + sep + e[4] + e[5] };
 }
 
 // db/database.js migrateWallSchedules leaves a table it does not recognise alone.
@@ -418,7 +443,9 @@ router.post('/', (req, res) => {
   const wc = wallClockTimes(req.body, scheduleTz);
   if (wc.error) return res.status(400).json({ error: wc.error });
   const startTime = wc.values.start_time || start_time;
-  const endTime = wc.values.end_time || end_time;
+  const win = oneOffWindow(startTime, wc.values.end_time || end_time, recurrence);
+  if (win.error) return res.status(400).json({ error: win.error });
+  const endTime = win.end || wc.values.end_time || end_time;
 
   /*
    * ⚠️ CORPORATE: a screen head office's playlist plays on would never show this schedule — the
@@ -580,6 +607,17 @@ router.put('/:id', requireScheduleWrite, (req, res) => {
     Object.assign(req.body, wc.values);
   }
 
+  // Only when this edit changes the times or the repeat: an unrelated edit (a colour, a title) must
+  // not rewrite the times of a row saved before this rule and so start something that was not running.
+  if (req.body.start_time !== undefined || req.body.end_time !== undefined || req.body.recurrence !== undefined) {
+    const win = oneOffWindow(
+      req.body.start_time !== undefined ? req.body.start_time : schedule.start_time,
+      req.body.end_time !== undefined ? req.body.end_time : schedule.end_time,
+      req.body.recurrence !== undefined ? req.body.recurrence : schedule.recurrence);
+    if (win.error) return res.status(400).json({ error: win.error });
+    if (win.end) req.body.end_time = win.end;
+  }
+
   const fields = ['device_id', 'group_id', 'zone_id', 'content_id', 'widget_id', 'layout_id', 'playlist_id', 'title',
     'start_time', 'end_time', 'timezone', 'recurrence', 'recurrence_end', 'priority', 'enabled', 'color'];
   if (wallSchedulesAvailable()) fields.push('wall_id');
@@ -600,21 +638,40 @@ router.put('/:id', requireScheduleWrite, (req, res) => {
   // calendar shows the new one. Explicit overrides are left alone (content_id is
   // vestigial there); adopted multi-item playlists belong to their human.
   // A playlist pointer that moved away orphans the old throwaway: collect it.
+  let approvalPending = false;
   const contentChanged = req.body.content_id !== undefined
     && req.body.content_id && req.body.content_id !== schedule.content_id;
   const playlistChanged = req.body.playlist_id !== undefined
     && req.body.playlist_id !== schedule.playlist_id;
   if (contentChanged && !playlistChanged
     && rewriteScheduledPlaylistItem(db, schedule.playlist_id, req.body.content_id)) {
-    // Publish through the shared path, same as POST: players read the snapshot.
-    require('./playlists').publishPlaylist(schedule.playlist_id);
+    // Release through the same gate as POST. Calling publishPlaylist directly put the new content on
+    // screen with no review in a workspace that requires approval: the edit lands as the playlist's
+    // draft and waits in the queue, and the screen keeps its approved snapshot until then.
+    approvalPending = releaseOrSubmitScheduled(req, schedule.playlist_id, schedule.workspace_id);
   }
   if (playlistChanged) deleteAutoGeneratedPlaylistIfOrphan(db, schedule.playlist_id);
 
   const updatedSchedule = db.prepare('SELECT * FROM schedules WHERE id = ?').get(req.params.id);
   refreshOfflinePlans(schedule, updatedSchedule);
-  res.json(updatedSchedule);
+  res.json(approvalPending ? { ...updatedSchedule, approval_pending: true } : updatedSchedule);
 });
+
+// Release a schedule's generated playlist, or, where the workspace requires review, queue it.
+// Returns true when it was queued instead of published.
+function releaseOrSubmitScheduled(req, playlistId, workspaceId) {
+  const releases = require('../lib/releases');
+  try {
+    releases.releasePlaylist(db, playlistId, req, { actor: releases.actorOf(req), source: 'schedule' });
+    return false;
+  } catch (e) {
+    if (!e || e.name !== 'ReleaseError') throw e;
+    try {
+      require('../lib/approvals').submit(db, { type: 'playlist', id: playlistId, workspaceId, actor: releases.actorOf(req), note: 'Scheduled content item changed', ip: req.ip });
+    } catch (se) { if (!se || se.name !== 'ApprovalError') throw se; }
+    return true;
+  }
+}
 
 // Delete schedule
 router.delete('/:id', requireScheduleWrite, (req, res) => {
@@ -681,25 +738,21 @@ function expandSchedule(schedule, rangeStart, rangeEnd) {
   if (cursor.getTime() + durationMs < rangeStart.getTime()) cursor = new Date(cursor.getTime() + dayMs);
 
   const lastDay = new Date(Math.min(rangeEnd.getTime(), recEnd.getTime()));
-  const interval = Math.max(1, rule.interval || 1);
+  const { fires: recurrenceFires, startDate: recurrenceStartDate } = require('../lib/schedule-recurrence');
+  const firstParts = recurrenceStartDate(String(schedule.start_time || '').slice(0, 10));
 
   while (cursor <= lastDay) {
     const instanceEnd = new Date(cursor.getTime() + durationMs);
     let fires = false;
-    switch (rule.freq) {
-      case 'DAILY':
-        // Honour the interval by counting whole days from the original start.
-        fires = Math.floor((cursor - start) / dayMs) % interval === 0;
-        break;
-      case 'WEEKLY':
-        // byDay is what makes Mon-Fri work. Without it, weekly means "the start's weekday".
-        fires = rule.byDay ? rule.byDay.includes(cursor.getDay()) : cursor.getDay() === start.getDay();
-        break;
-      case 'MONTHLY':
-        fires = cursor.getDate() === start.getDate();
-        break;
-      default:
-        fires = true;
+    if (['DAILY', 'WEEKLY', 'MONTHLY'].includes(rule.freq) && firstParts) {
+      // The engine's own rule (lib/schedule-recurrence.js), on the cursor's calendar date. This
+      // drew every Monday for FREQ=WEEKLY;BYDAY=MO;INTERVAL=2 (and every month for a monthly
+      // INTERVAL) while the panel played every other one.
+      fires = recurrenceFires(rule, {
+        y: cursor.getFullYear(), mo: cursor.getMonth() + 1, day: cursor.getDate(), dow: cursor.getDay(), min: 0,
+      }, firstParts);
+    } else {
+      fires = !['DAILY', 'WEEKLY', 'MONTHLY'].includes(rule.freq);
     }
     if (fires && (cursor >= rangeStart || instanceEnd >= rangeStart)) {
       events.push({
@@ -723,6 +776,7 @@ function parseRRule(rrule) {
 
   for (const part of parts) {
     const [key, val] = part.split('=');
+    if (val === undefined) continue;   // same rule as services/scheduler.js parseSimpleRRule: "BYDAY=" is still read (no days)
     switch (key) {
       case 'FREQ': rule.freq = val; break;
       case 'INTERVAL': rule.interval = parseInt(val); break;

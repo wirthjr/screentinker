@@ -777,7 +777,15 @@ async function loadOrgs() {
       expected: name,
       confirmLabel: t('admin.orgs.delete_org'),
       onConfirm: async () => {
-        await api.adminDeleteOrg(id);
+        try {
+          await api.adminDeleteOrg(id);
+        } catch (e) {
+          // Stripe still charges for it: say which subscriptions, so they can be cancelled or moved there first.
+          if (!e || e.code !== 'STRIPE_PAYMENTS') throw e;
+          const subs = ((e.body && e.body.subscriptions) || []).map((x) => `  ${x.id}${x.status ? ' (' + x.status + ')' : ''}, ${x.holder === 'owner' ? t('admin.orgs.stripe_owner') : t('admin.orgs.stripe_org')}${x.customer ? ' ' + x.customer : ''}`).join('\n');
+          if (!confirm(`${e.message}\n\n${subs}\n\n${t('admin.orgs.stripe_delete_anyway')}`)) throw new Error(t('admin.orgs.stripe_not_deleted'));
+          await api.adminDeleteOrg(id, { acknowledge_stripe: true });
+        }
         showToast(t('admin.orgs.org_deleted', { name }), 'success');
         loadOrgs(); loadUsers();
       },
@@ -1202,7 +1210,6 @@ async function loadSystem() {
   const el = document.getElementById('systemInfo');
   try {
     const version = await fetch('/api/version').then(r => r.json());
-    const token = localStorage.getItem('token');
     // Platform admins only (the route enforces it); anyone else just gets the version cards.
     // ⚠️ isPlatformAdmin needs the user. Called bare it was always false, so this page never asked:
     // no "Updater ready" card, no confirm before Update Now, and no progress after a reload.
@@ -1237,12 +1244,46 @@ async function loadSystem() {
       </div>
       <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
         <button class="btn btn-secondary btn-sm" id="checkUpdateBtn">${t('admin.check_now')}</button>
-        <!-- Botão automático Update Now desabilitado para proteger customizações da aplicação Arco Indoor -->
-        <a href="/api/status/backup?token=${token}" class="btn btn-secondary btn-sm" style="text-decoration:none">${t('admin.download_db_backup')}</a>
+        <!-- Botão de atualização protegido para customizações Arco Indoor -->
+        <button class="btn btn-secondary btn-sm" id="arcoAdminSafeUpdateBtn" title="Atualização Segura Arco Indoor">🛡️ ${t('admin.update_now')}</button>
+        <button class="btn btn-secondary btn-sm" id="dbBackupBtn">${t('admin.download_db_backup')}</button>
         <a href="/api/status" target="_blank" class="btn btn-secondary btn-sm" style="text-decoration:none">${t('admin.server_status')}</a>
       </div>
       <div id="updateResult" style="margin-top:12px"></div>
     `;
+
+    /*
+     * ⚠️ GHSA-rvxj (D): the database backup is fetched with a Bearer header and saved from a blob.
+     * It was a plain <a href> with the session as a query parameter, which put a full platform-admin session in
+     * a URL — proxy access logs, browser history, a copied link. routes/status.js now takes the
+     * Authorization header only.
+     */
+    document.getElementById('dbBackupBtn')?.addEventListener('click', async () => {
+      const btn = document.getElementById('dbBackupBtn');
+      btn.disabled = true;
+      try {
+        const r = await fetch('/api/status/backup', { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
+        if (!r.ok) {
+          let msg = `HTTP ${r.status}`;
+          try { msg = (await r.json()).error || msg; } catch (_) { /* not JSON */ }
+          throw new Error(msg);
+        }
+        const cd = r.headers.get('Content-Disposition') || '';
+        const m = /filename="?([^";]+)"?/i.exec(cd);
+        const obj = URL.createObjectURL(await r.blob());
+        const a = document.createElement('a');
+        a.href = obj;
+        a.download = m ? m[1] : 'remotedisplay-backup.db';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(obj), 10000);
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
 
     // Check Now button
     document.getElementById('checkUpdateBtn')?.addEventListener('click', async () => {
@@ -1262,6 +1303,11 @@ async function loadSystem() {
         btn.disabled = false;
         btn.textContent = t('admin.check_now');
       }
+    });
+
+    document.getElementById('arcoAdminSafeUpdateBtn')?.addEventListener('click', () => {
+      const modal = document.getElementById('arcoUpdateModal');
+      if (modal) modal.style.display = 'flex';
     });
 
     // Update Now button. Queues an upgrade for the host-side updater (docs/instance-updater.md);

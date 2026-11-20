@@ -15,7 +15,7 @@
  */
 (function () {
   'use strict';
-  var APP_VERSION_FALLBACK = '3.1.4';   // stamped from appinfo.json by build-ipk.sh
+  var APP_VERSION_FALLBACK = '3.2.4';   // stamped from appinfo.json by build-ipk.sh
   // The file this build is published as, and so the one it updates itself from. build-ipk.sh
   // stamps it: ScreenTinker.ipk, or com.lg.app.signage.ipk for the Local application mode build.
   var IPK_FILE = 'ScreenTinker.ipk';
@@ -84,7 +84,10 @@
   // ---------------------------------------------------------------- the player frame
   function playerUrl() {
     var path = supportsModernPlayer() ? '/player' : '/player/legacy';
-    return serverUrl + path + '?host=webos&v=' + encodeURIComponent(APP_VERSION_FALLBACK);
+    // autoplay_audio=1 (#627): an unattended signage panel has nobody to tap for sound, and the
+    // frame is mounted with allow="autoplay". The player still checks that sound really is allowed
+    // before using it; operator mutes, wall followers and the remote mute apply as everywhere.
+    return serverUrl + path + '?host=webos&autoplay_audio=1&v=' + encodeURIComponent(APP_VERSION_FALLBACK);
   }
 
   function supportsModernPlayer() {
@@ -176,9 +179,31 @@
   // ---------------------------------------------------------------- self-update
   // Ask the server what it publishes; install when it is newer than us, once per version.
   function newer(a, b) {
-    var pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
+    // parseInt, as the server's compareVersions does (lib/ipk-cache.js): Number('6-beta1') is NaN,
+    // which made a prerelease "never newer" here while the server served it as newest.
+    var toN = function (n) { return parseInt(n, 10) || 0; };
+    var pa = String(a).split('.').map(toN), pb = String(b).split('.').map(toN);
     for (var i = 0; i < 3; i++) { if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0); }
     return false;
+  }
+  /*
+   * Whether to try installing `published` now, and the record to store if so. The record used to be
+   * just the version, written before the install ran and never cleared, so a dropped download, a full
+   * disk or a power cut mid-copy meant that version was never tried again. Now a failed or
+   * interrupted attempt is retried after a back-off, a few times, and a version that keeps "installing"
+   * without changing what we run still cannot loop. A bare version left by an older shell counts as one
+   * attempt long ago, which un-sticks panels that are already stuck.
+   */
+  var UPDATE_RETRY_MS = 5 * 60 * 60 * 1000;
+  var UPDATE_MAX_ATTEMPTS = 4;
+  function updateAttempt(raw, published, now) {
+    var rec = null;
+    try { rec = raw ? JSON.parse(raw) : null; } catch (e) { rec = null; }
+    if (!rec || typeof rec !== 'object') rec = raw ? { v: String(raw), n: 1, at: 0 } : null;
+    if (!rec || rec.v !== published) return { v: published, n: 1, at: now };
+    var n = Number(rec.n) || 1, at = Number(rec.at) || 0;
+    if (n >= UPDATE_MAX_ATTEMPTS || now - at < UPDATE_RETRY_MS) return null;
+    return { v: published, n: n + 1, at: now };
   }
   function checkUpdate() {
     // 'system.self_update' is what device-control.js announces. This used to ask for system.update,
@@ -196,9 +221,11 @@
         if (!newer(published, APP_VERSION_FALLBACK)) return;
         var tried = '';
         try { tried = localStorage.getItem(KEY_UPDATE_TRIED) || ''; } catch (e) {}
-        if (tried === published) return;               // one attempt per published version
-        try { localStorage.setItem(KEY_UPDATE_TRIED, published); } catch (e) {}
-        log('update available: ' + published + ' (running ' + APP_VERSION_FALLBACK + ')');
+        var attempt = updateAttempt(tried, published, Date.now());
+        if (!attempt) return;                          // backing off, or out of attempts for this version
+        // Recorded before the install: upgradeApplication can relaunch us mid-way.
+        try { localStorage.setItem(KEY_UPDATE_TRIED, JSON.stringify(attempt)); } catch (e) {}
+        log('update available: ' + published + ' (running ' + APP_VERSION_FALLBACK + ', attempt ' + attempt.n + ')');
         STWebOS.run('update', { url: serverUrl + '/webos/' + IPK_FILE })
           .then(function () { log('update installed'); }, function (e) { log('update failed: ' + (e && e.message)); });
       })

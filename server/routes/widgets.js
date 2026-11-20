@@ -163,6 +163,16 @@ function validateRoomDisplay(type, config, workspaceId) {
   return ok ? null : 'That room is not in this workspace.';
 }
 
+// A "Now serving" widget may only show a queue of its OWN workspace, for the same reason: its poll
+// answers with whatever queue the config names (lib/queue/widget.js).
+function validateQueueWidget(type, config, workspaceId) {
+  if (type !== 'queue') return null;
+  const id = config && config.queue_id;
+  if (!id) return null;   // an unconfigured widget shows a dash
+  const ok = workspaceId && db.prepare('SELECT 1 FROM queues WHERE id = ? AND workspace_id = ?').get(String(id), workspaceId);
+  return ok ? null : 'That queue is not in this workspace.';
+}
+
 // Validate ISO date string format
 function safeDateString(d) {
   if (!d) return '';
@@ -184,6 +194,16 @@ router.get('/', (req, res) => {
   res.json(widgets.map(redactWidgetRow));
 });
 
+// GHSA-rvxj 13.1: a news widget's feed address may not carry a user name or password. It is stored
+// in a config every workspace member reads and, before the widget-id reference, was put on the
+// public render page; the feed reader refuses such an address anyway, so the widget would only
+// ever show nothing. Said at save time instead. Other bad addresses still save as before.
+function rssFeedCredentialsError(type, config) {
+  if (type !== 'rss' || !config || typeof config.feed_url !== 'string') return null;
+  const news = require('../lib/news-feed');
+  return news.hasCredentials(config.feed_url) ? news.CREDENTIALS_MESSAGE : null;
+}
+
 // Create widget in the caller's current workspace.
 router.post('/', (req, res) => {
   if (!req.workspaceId) return res.status(403).json({ error: 'No workspace context. Switch to a workspace before creating widgets.' });
@@ -200,6 +220,8 @@ router.post('/', (req, res) => {
   }
   const tzErr = validateTimezone(config);
   if (tzErr) return res.status(400).json({ error: tzErr });
+  const feedErr = rssFeedCredentialsError(widget_type, config);
+  if (feedErr) return res.status(400).json({ error: feedErr });
   let storedConfig = config;
   if (widget_type === 'cloud-doc') {
     const cd = cloudDocConfig(config);
@@ -218,6 +240,8 @@ router.post('/', (req, res) => {
   }
   const roomErr = validateRoomDisplay(widget_type, config, req.workspaceId);
   if (roomErr) return res.status(400).json({ error: roomErr });
+  const queueErr = validateQueueWidget(widget_type, config, req.workspaceId);
+  if (queueErr) return res.status(400).json({ error: queueErr });
 
   const id = uuidv4();
   db.prepare('INSERT INTO widgets (id, user_id, workspace_id, widget_type, name, config) VALUES (?, ?, ?, ?, ?, ?)')
@@ -372,6 +396,8 @@ router.put('/:id', (req, res) => {
   }
   const tzErr = validateTimezone(config);
   if (tzErr) return res.status(400).json({ error: tzErr });
+  const feedErr = rssFeedCredentialsError(widget.widget_type, config);
+  if (feedErr) return res.status(400).json({ error: feedErr });
   if (widget.widget_type === 'cloud-doc' && config) {
     const cd = cloudDocConfig(config);
     if (cd.error) return res.status(400).json({ error: cd.error });
@@ -389,6 +415,8 @@ router.put('/:id', (req, res) => {
   }
   const roomErr = config ? validateRoomDisplay(widget.widget_type, config, widget.workspace_id) : null;
   if (roomErr) return res.status(400).json({ error: roomErr });
+  const queueErr = config ? validateQueueWidget(widget.widget_type, config, widget.workspace_id) : null;
+  if (queueErr) return res.status(400).json({ error: queueErr });
 
   /*
    * Approval on: the edit becomes a DRAFT. Players keep rendering `config` (their rev is
@@ -669,6 +697,13 @@ router.delete('/:id', (req, res) => {
   const widget = checkWidgetWrite(req, res);
   if (!widget) return;
   if (corpMediaRefused(req, res, widget)) return;
+  /*
+   * GHSA-rvxj 9.1: as for content (routes/content.js liveDeleteRefusal). Under review, a widget a
+   * published playlist plays is live playback: deleting it blanks that slot on every screen with no
+   * reviewer. Only a reviewer or workspace admin may; an editor unpublishes it through review first.
+   */
+  const refusal = require('../lib/release-policy').liveDeleteRefusal(db, { workspaceId: widget.workspace_id, kind: 'widget', id: widget.id, label: widget.name, user: req.user });
+  if (refusal) return res.status(403).json({ error: refusal, code: 'review_required' });
   db.prepare('DELETE FROM widgets WHERE id = ?').run(req.params.id);
   require('../lib/library-folders').forget(db, 'widget', req.params.id);   // #796: where it was filed
   res.json({ success: true });
@@ -868,6 +903,8 @@ function renderWidgetHtml(type, config, opts = {}) {
     case 'cloud-doc': return require('../lib/cloud-docs').renderCloudDoc(config);
     case 'diag-smoothness': return renderDiagSmoothness(config);
     case 'camera': return renderCamera(config, opts);
+    // Only reached by the editor's Preview (a sample number, no polling): a saved widget's /render is handled above.
+    case 'queue': return require('../lib/queue/widget').renderQueueWidget({ config });
     // Only reached by the editor's Preview: a saved widget's /render is handled above.
     case 'bi-dashboard': return require('../lib/bi/widget').previewHtml(config);
     /*
@@ -921,6 +958,9 @@ const PREVIEW_IFRAME_SANDBOX = 'allow-scripts';
 
 function widgetIframeSandboxForWorkspace(workspaceId) {
   if (!workspaceId) return 'allow-scripts';
+  // Hosted: always isolated, whatever an org row says (a flag set before 3.2.4 is ignored). See
+  // routes/workspaces.js PUT /:id/security-settings for why the opt-out is self-hosted only.
+  if (!appConfig.selfHosted) return 'allow-scripts';
   try {
     const row = db.prepare(`
       SELECT COALESCE(o.widget_sandbox_isolation_disabled, 0) AS disabled
@@ -1083,6 +1123,26 @@ router.get('/:id/render', async (req, res) => {
       });
   }
   /*
+   * "Now serving" (lib/queue/widget.js): the page holds only the widget's look; the number comes from
+   * /queue.json below. Same opaque-origin sandbox and connect-src as the room display.
+   */
+  if (widget.widget_type === 'queue') {
+    const origin = `${req.protocol}://${req.get('host')}`;
+    const qw = require('../lib/queue/widget');
+    res.setHeader('Content-Security-Policy', qw.renderCsp(origin));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    if (req.query.rev) res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+    // A rev-pinned copy is cached for a year, so it carries no number; an uncached one starts with it.
+    let initial = null;
+    if (!req.query.rev && config.queue_id) {
+      const svc = require('../lib/queue/service');
+      const q = db.prepare('SELECT * FROM queues WHERE id = ? AND workspace_id = ?').get(String(config.queue_id), widget.workspace_id);
+      if (q) initial = svc.widgetState(svc.current(db, q));
+    }
+    return res.send(qw.renderQueueWidget({ widgetId: widget.id, origin, config, initial }));
+  }
+  /*
    * The news widget (renderRSS): items and pictures come from this server only, and its policy says
    * so — a screen showing headlines contacts no publisher and no feed service.
    */
@@ -1102,7 +1162,7 @@ router.get('/:id/render', async (req, res) => {
         ]);
       } catch (_) {}
     }
-    return res.send(renderRSS(config));
+    return res.send(renderRSS(config, { widgetId: widget.id }));
   }
   if (widget.widget_type === 'template') {
     const out = require('../lib/templates/widget').renderTemplateWidget(widget, {
@@ -1143,6 +1203,9 @@ router.get('/:id/render', async (req, res) => {
     res.setHeader('Permissions-Policy', 'camera=*, microphone=*');
     res.setHeader('Content-Security-Policy', "default-src 'self' blob: data: mediastream: https: http: wss: ws:; media-src 'self' blob: data: mediastream: https: http:; img-src 'self' blob: data: https: http:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';");
   }
+  // A text widget is author HTML: the whole render is a null origin wherever it is opened (top-level
+  // in an Android WebView, or a link someone clicks), not only when a player frames it.
+  if (widget.widget_type === 'text') res.setHeader('Content-Security-Policy', 'sandbox allow-scripts');
   res.send(renderWidgetHtml(widget.widget_type, config, {
     iframeSandbox,
     deviceId: req.query.device || null,
@@ -1232,6 +1295,32 @@ router.get('/:id/data.json', (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Cache-Control', 'no-store');
   res.json({ categories });
+});
+
+/*
+ * What a "Now serving" widget polls (lib/queue/widget.js): its queue's number, revision and sound
+ * switch. Public and CORS-open like data.json (the widget runs in a null-origin sandboxed frame), and
+ * it exposes nothing the screen does not already show: no tokens, no ticket count beyond "waiting".
+ * `?rev=` that matches answers {unchanged:true}, so an idle queue costs a primary-key read.
+ * A missing widget, queue or wrong type is a 404 the widget treats like any failed poll: it keeps
+ * the last number it had.
+ */
+router.get('/:id/queue.json', (req, res) => {
+  res.removeHeader('X-Frame-Options');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  const widget = db.prepare('SELECT id, workspace_id, widget_type, config FROM widgets WHERE id = ?').get(req.params.id);
+  if (!widget || widget.widget_type !== 'queue') return res.status(404).json({ error: 'Not a queue widget' });
+  let cfg = {};
+  try { cfg = JSON.parse(widget.config || '{}'); } catch { cfg = {}; }
+  const svc = require('../lib/queue/service');
+  let q = cfg.queue_id ? db.prepare('SELECT * FROM queues WHERE id = ? AND workspace_id = ?').get(String(cfg.queue_id), widget.workspace_id) : null;
+  if (!q) return res.status(404).json({ error: 'No queue' });
+  q = svc.current(db, q);
+  const rev = svc.revOf(q);
+  if (typeof req.query.rev === 'string' && req.query.rev === rev) return res.json({ rev, unchanged: true });
+  res.json(svc.widgetState(q));
 });
 
 // Latest frame-rate telemetry per widget, reported by the diag-smoothness widget running on a device.
@@ -2118,7 +2207,11 @@ function renderRSS(c, opts = {}) {
   const images = r.layout === 'headlines' ? r.showImages : c && c.show_images === true;
   // Relative: the page is served by this server, and a moved server must not leave cached pages
   // pointing at the old address. The embedded renderer sets a <base>, so it resolves there too.
-  const itemsUrl = r.feedUrl ? news.itemsPath(r.feedUrl, r.mode) : '';
+  // GHSA-rvxj 13.1: a saved widget's public /render page names the widget, never the feed (whose
+  // query string can carry a key): the items handler looks the feed up server-side. The feed form is
+  // still checked first, so an address the server would refuse gives no URL either way.
+  const feedItemsUrl = r.feedUrl ? news.itemsPath(r.feedUrl, r.mode) : '';
+  const itemsUrl = feedItemsUrl && opts.widgetId ? news.widgetItemsPath(opts.widgetId) : feedItemsUrl;
   const seedData = itemsUrl && opts.seed !== false ? news.peek(r.feedUrl, r.mode) : null;
   const seed = seedData ? news.screenPayload(seedData, { max: r.maxItems, images }) : null;
   const cfg = {
@@ -2348,7 +2441,11 @@ function legacyPlainText(value) {
   return chunks.join('').replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-function renderText(c, iframeSandbox = 'allow-scripts', legacyDataFrame = false) {
+// A text widget's HTML is the author's own markup, framed by srcdoc, and a srcdoc frame with
+// allow-same-origin INHERITS the parent's origin: this server's. So it is always 'allow-scripts',
+// whatever the org's isolation setting; that setting exists for third-party sites (webpage widgets),
+// which keep their own origin. The /render response adds a CSP sandbox on top.
+function renderText(c, _iframeSandbox = 'allow-scripts', legacyDataFrame = false) {
   let html = rewriteFeedFetches(c.html ? String(c.html) : '<p style="color:white;padding:20px">Empty text widget</p>');
 
   // LEGACY DESIGNER RESCUE — deliberately narrow.
@@ -2466,7 +2563,7 @@ function renderText(c, iframeSandbox = 'allow-scripts', legacyDataFrame = false)
   * { margin:0; padding:0; }
   html, body { width:100vw; height:100vh; overflow:hidden; background:${safeCss(c.background, 'transparent')}; }
   iframe { width:100%; height:100%; border:0; display:block; }
-</style></head><body><iframe sandbox="${escapeHtml(iframeSandbox)}" srcdoc="${escapeHtml(inner)}"></iframe></body></html>`;
+</style></head><body><iframe sandbox="allow-scripts" srcdoc="${escapeHtml(inner)}"></iframe></body></html>`;
 }
 
 function renderWebpage(c, iframeSandbox = 'allow-scripts', origin, legacy = false) {

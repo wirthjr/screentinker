@@ -1,5 +1,416 @@
 # Changelog
 
+## 3.2.4
+
+### ⚠️ Security
+
+Upgrade if people outside your own team can edit kiosks, widgets or schedules, and on any hosted or
+multi-tenant install.
+
+- **Kiosk "page" buttons could run `javascript:` on the dashboard's origin** (GHSA-g46x-g9mc-g2hp,
+  reported by bigcrushes; GHSA-c3qc-939f-j4f4, reported by orshih6). Any kiosk editor could store a
+  button that ran with a visitor's dashboard session when tapped. The render only follows http(s)
+  or same-server paths (including pages saved before the fix), the API refuses other schemes
+  (`KIOSK_BAD_ADDRESS`), and the render is a sandboxed null origin.
+- **The widget sandbox opt-out could expose other tenants' sessions on a shared server** (found in
+  an internal review). It is now self-hosted only: hosted orgs that had turned isolation off are
+  isolated again, and a text widget never renders same-origin, whatever the setting.
+- **Fingerprint reclaim could take over another tenant's offline screen** with a shared per-model
+  fingerprint. Only per-install (salted) fingerprints reclaim a claimed screen, and the removed-screens
+  list no longer returns raw fingerprints (re-adopt uses an opaque reference).
+- **A valid decoy code reset the pairing-code lockout.** A successful pair now forgives one failed
+  guess, and failures expire after the lockout window.
+- **Editors could publish without review:** changing a schedule's content and editing a live kiosk
+  page now go through approval like creating them, and kiosk edits honour the head-office lock.
+- **The admin-only playlist lock (#714)** is enforced on the assignment, reorder, copy-to and
+  revision-restore paths, not only in the playlist editor.
+- **`http_request`, `kiosk_unlock`, `unblock_uninstall`, `status_bar`, `set_time`, `update` and Wi-Fi
+  changes are admin-only**, like `shell` in 3.2.3, and `http_request` results go only to people who
+  may run commands (viewers received them).
+- **A local `docker build` copied live databases, backups and secrets into the image:** `.dockerignore`
+  now matches them anywhere in the tree. Release images were not affected.
+
+### ⚠️ Behaviour changes
+
+- Editors no longer get Kiosk off, Force update / Update firmware or Wi-Fi edits; workspace admins do.
+- On hosted, the widget isolation switch is gone; an org that had it off is isolated again.
+- A web player with no storage (private mode, kiosk browsers that wipe storage) re-pairs after a
+  reload instead of reclaiming its old screen.
+- With approval required, changing a scheduled playlist's content or a live kiosk page waits for a
+  reviewer (`approval_pending: true` / `review_required`).
+- Android: turning off a wall mute restores the item's sound straight away.
+
+### Fixed
+
+- **Stability:** an error in the heartbeat tick (a busy SQLite, one bad device row) no longer exits the
+  server; one connection entry per socket, and stale entries are reaped, so a flood of unpaired
+  connections can't grow memory and usage rows forever.
+- **Roku and Tizen unpaired after an outage:** heartbeats queued while the server was down reached
+  it before register, and the "register first" reply wiped the pairing. The server marks that reply
+  retryable, both players keep their identity, and Roku drops stale heartbeats.
+- **Android:**
+  - reconnects wait out a server throttle instead of retrying in 3 s (#314);
+  - a WebView renderer crash no longer kills the app;
+  - muted content stays muted across triggers, talk sessions and wall mutes;
+  - zone WebViews are destroyed when replaced;
+  - a failed silent update install falls back to the install prompt;
+  - the offline plan is parsed and saved off the main thread, and only when it changes.
+- **Web player:**
+  - a YouTube item no longer stalls the playlist when the YouTube API or embed can't load;
+  - a slow image can no longer replace newer content such as an emergency alert;
+  - a play that started offline and ended online no longer produces a fake proof-of-play record with
+    the wrong content and hours of duration.
+- **webOS:** a failed or interrupted self-update is retried (5 h back-off, 4 attempts per version)
+  instead of being skipped for good.
+- **Schedules:** a recurring 24-hour window (00:00 to 00:00, or 09:00 to 09:00) now plays all day, as
+  the calendar shows it.
+- **Guides:** the tutorial videos for slides, QR codes, social feeds, widgets, kiosk, data sources,
+  triggers, emergency alerts, alerts, automation, head office, content requests and reports are
+  embedded in their guide pages.
+
+## 3.2.3
+
+### ⚠️ Security (GHSA-rvxj-33gm-crwp, reported by bold-media-group)
+
+Upgrade if people other than you have **editor** or **viewer** logins in your workspaces (#866).
+
+- **Editors could run shell commands, install APKs, change the server URL and open the Terminal on
+  screens.** The server checked only write access. `shell`, `install_apk`, `set_server_url` and the
+  PTY are now limited to workspace admins, org owners and admins, and platform admins (API tokens:
+  their owner's role), at the one delivery point every path uses.
+- **Every workspace member, viewers included, received other users' shell output and debug logs.**
+  They now go only to people who may run a shell.
+- **The full session token was put in screenshot URLs** (and the database backup and account export
+  links), so it reached proxy logs and browser history. Screenshots load with the Authorization
+  header; the export uses a single-use 60-second ticket; `?token=` no longer works on these routes.
+- `trigger_clear_all_token` is no longer sent to viewers, API tokens or device lists; brand names
+  are plain text.
+- Lower-severity hardening from the same report:
+  - "New URL" / "Clear" on a web-player link now also replaces the device token of anything that
+    redeemed the old link.
+  - API tokens can't re-fetch an existing screen's enrol key.
+  - Only the leader's wall sync is relayed.
+  - Size caps on queued commands; remote key/touch rate limits.
+  - Editors can't delete live content while approval is required.
+  - Password lockout (and no partial writes) on account password change.
+  - Device-owner QR uses the configured public address.
+  - RSS feed URLs stay out of the public widget page.
+- Android player: auto-confirms only its own update's install prompt, bounded remote image reads,
+  trigger listener limits, play-once triggers end and honour `max_duration_sec`, URLs redacted
+  from debug logs.
+- BrightSign server mode: plain-HTTP payload URLs only to LAN hosts, no HTTPS→HTTP redirects, an
+  installed server is never replaced without a checksum, and the payload defaults to the box's own
+  server.
+
+### ⚠️ Behaviour changes
+
+- Editors no longer see Terminal, Install APK or Change server URL.
+- On Android panels that are not device owner, a pushed APK install needs a tap on the panel.
+- After "New URL" or "Clear", a screen that was enrolled through the old web-player link needs the
+  new link (or a re-pair).
+- BrightSign server mode: a public `http://` payload URL needs `allowInsecurePayloadUrl: true`; with
+  no `payloadUrl` set, the box now updates from its own configured server.
+- With approval required, editors can't delete content a published playlist plays.
+
+### Fixed
+
+- **Copy to another screen dropped dayparting, enabled/muted and other item settings**, and copied
+  nothing from a screen that inherits its playlist (#866).
+- **Weekly and monthly schedules with an interval** ("every 2 weeks") showed on every week in the
+  calendar; wall and group schedules ignored a screen's reported timezone (#866).
+- **Android offline schedule plan** replaced the whole payload at each boundary (layout, wall tiling
+  and sync were lost) and was cached as if it came from the server (#866).
+- Web player: a live data-field update could re-render the wrong item; a failed video kept its
+  memory; the shell is served from cache when the server returns a 5xx (#866).
+- webOS compared version numbers as text (#866).
+- A screen moved into another workspace could skip the one-trial-per-screen check, and a single old
+  payment counted as a paid team (#866).
+- Device secrets were left in some device-added broadcasts; one unpaired client could trip the
+  reconnect limiter for a paired screen (#866).
+- Turning widget sandbox isolation off never reached screens already showing widgets (#864, reported by Bette on Discord).
+- Dashboard language and theme now follow the account, not just the browser (#865).
+- Pricing cards showed a per-screen price that contradicted the sale price (#863); trial-to-paid
+  funnel bars rendered empty since the 3.2 themes (#862).
+
+## 3.2.2
+
+### ⚠️ Upgrade note: git + systemd installs using Update now
+
+On 3.2.1 and earlier, the instance updater ran `npm ci` as the service user with the home directory
+from `passwd`. The README created that user with `useradd -r`, which records `/home/screentinker`
+but never creates it, so `npm ci` failed part-way through (`TAR_ENTRY_ERROR ENOENT`) and the
+automatic rollback, which runs the same step, failed too, leaving the server unable to start. The
+database was never touched. Docker installs are not affected.
+
+**The updater runs an installed copy**, so pressing Update now to get 3.2.2 still runs the old,
+broken one. On a git + systemd install with the updater, first give the service user a home (once,
+as root), then upgrade, then refresh the installed updater:
+
+```bash
+mkdir -p /home/screentinker && chown screentinker:screentinker /home/screentinker
+# Update now (or scripts/upgrade.sh v3.2.2), then:
+sudo scripts/updater/install-systemd.sh
+```
+
+### Fixed
+
+- **Muted items could play with sound on the web player** (#861). Unlocking audio (the
+  `?autoplay_audio=1` start-up, or the first touch on a touchscreen) set `muted = false` on every
+  video on the page, so an item the operator had muted (a layout zone item, or a full-screen clip)
+  played out loud until something re-applied mute. After a reload on an `autoplay_audio=1` screen
+  this happened every time. Unlocking now re-applies each item's own mute; an alarm overlay is still
+  un-muted. Found by a CI test that had looked flaky; the test now fails on any audible moment.
+- **Update now could not install on a git + systemd server, and its rollback failed the same way**
+  (#860). The updater now gives `npm ci` a home the service user can write: its own if writable,
+  otherwise a private one under `/var/cache/screentinker-updater`. The README creates the user with
+  `useradd -r -m`, so new installs get a home from the start.
+- **`scripts/updater/install-systemd.sh` called a valid checkout "not inside a ScreenTinker git
+  checkout"** (#857). It ran `git rev-parse` as root in a checkout owned by the service user, which
+  git 2.35.2+ refuses ("dubious ownership"); it now asks git as the checkout's owner.
+- **One systemd service name** (#857). `scripts/install-service.sh` created `remotedisplay.service`
+  while the README, `upgrade.sh` and the updater expect `screentinker.service`. New installs get
+  `screentinker.service`; a machine that already has `remotedisplay.service` keeps it, and
+  `install-systemd.sh` and `upgrade.sh` find either.
+
+### Tests
+
+- **No more cross-suite port collisions** (#861). The test port helper handed out ports from the
+  kernel's ephemeral range, which a parallel suite's server could then take for its own internal
+  listener, so one suite's requests reached another suite's server (three CI "flakes" in one day).
+  Ports now come from below that range and are checked bindable.
+
+### Docs
+
+- **Running ScreenTinker with Docker** (`docs/docker.md`, #859), and the admin-reset command in
+  `docker-compose.example.yml` corrected to `node ../scripts/reset-admin.js`.
+- **Broadcast streaming in Docker** (`docs/broadcast-docker.md`, #858): the "-av" image that adds
+  Chromium, Xvfb and PulseAudio for stream out and recording.
+
+### Credits
+
+- Omniflux (on Discord) reported the updater, installer and service-name problems and tested the
+  installer fix on their own server.
+
+## 3.2.1
+
+### Added
+
+- **Native 4K video on Android, opt-in per display** (#855). Most Android TV boxes draw their UI at
+  1080p while the HDMI output is 4K (a Chromecast with Google TV shows `3840x2160 (UI 1920x1080)`),
+  and the player's TextureView is drawn into that UI layer, so a 4K clip was scaled to 1080p and back
+  up. The new **Native 4K video (hardware video plane)** setting plays full-screen video on a
+  SurfaceView, composed by the display hardware at the output resolution. It applies only when no
+  view transform is in play: rotated screens, video walls, pre-rotated clips, fisheye and audio
+  items keep the TextureView, as do layout zones. On the plane a clip hard-cuts in and out and shows
+  black in screenshots and remote view. `devices.native_video` (default 0); the payload carries
+  `native_video: true` only when it is on, so other screens get the same payload as 3.2.0. Not yet
+  verified on hardware at the time of release.
+
+- **Show on a screen, from the queue card** (#849). One button finds the queue's Now serving widget
+  (or creates it) and adds it to a playlist you pick, as a draft, with links to the playlist and to
+  edit the widget.
+
+### Fixed
+
+- **Transitions inside layout zones on the web player** (#853, issue #851). A Transition widget in a
+  zone was resolved by the server but ignored by the player, so adding a small clock zone turned the
+  content zone's crossfade into a hard cut, with a blank frame while slow content loaded. The next
+  item is now built in a layer over the outgoing one, revealed once loaded (2.5 s cap), faded in over
+  the transition's duration, and the old content removed after. Every effect plays as a plain
+  crossfade in a zone. No transition, YouTube, HLS, HOLD and the trigger overlay keep the hard cut.
+  The Android, Tizen and native players still hard-cut in zones.
+
+- **An Android panel rebooted inside a scheduled-off window stayed offline until morning** (#850).
+  The schedule blanked the screen seconds after boot, before Wi-Fi had associated, and with the
+  screen off Android barely scans; field panels sat offline for hours every night. A scheduled off
+  now waits for the server connection (at most 3 min) and for the boot to settle (2 min of uptime),
+  and a network drop in the first 10 min relights the panel until it reconnects.
+
+- **The power schedule told a current Android player to update** (#856). A 3.2.0 player showed
+  "cannot blank its display on a schedule yet ... updates its player (2.1.6 or later)". The Android
+  player declares power schedules only as device owner, device admin or with its accessibility
+  service on, so an Android player at 2.1.6 or later now gets a note naming the missing permission
+  and where to grant it (Settings, Accessibility, RemoteDisplay).
+
+- **The getting-started guide could run past its last step** (#854). Overlapping async steps (for
+  example Use sample still uploading while Show the same as was pressed) advanced it twice, after
+  which Go to Dashboard did nothing. Async work now advances only from the step it started on, the
+  step index is clamped, and one way of filling the screen runs at a time.
+
+- **README: the Production Deployment steps work on a clean server** (#852): Node 22 from
+  NodeSource, `npm ci --omit=dev` before the `chown`, `sudo tee` for the unit file, and
+  `daemon-reload`.
+
+### Credits
+
+- @visimpres-glitch authored 1 of the 7 commits in this release: the Android scheduled-off reboot
+  fix (#850), measured on their customers' panels.
+- @arminfauland reported #851 with the root cause and the design #853 follows.
+
+## 3.2.0
+
+### Added
+
+- **"Now serving" queues** (#843). Customers take a number from a QR code (`/queue/<token>`), staff
+  call numbers from a phone or tablet with no account (`/queue-staff#<key>`, the key never in a URL
+  path or log), and a **Now serving** widget shows the current number in any layout zone while the
+  rest of the layout keeps playing. The customer page shows the number being served and how many
+  are ahead. Next, Call number and Start of day run in transactions; tickets are idempotent per
+  browser; the queue restarts at midnight in its own timezone. An optional two-tone chime plays
+  once per called number when both the widget's chime (off by default) and the staff switch are on.
+  Setup in `docs/now-serving-queue.md`.
+
+- **The "Now serving" chime on every player that can play it** (#844): Android (incl. walls),
+  Samsung Tizen, the native Pi / Windows player, Roku (polls the queue and plays a bundled WAV),
+  webOS and BrightSign. Never on load or a new day, at most one per 3 s, silent when the item is
+  muted and on a wall follower. Not on SSSP3, which does not render the queue widget yet.
+
+- **Uploaded audio files play** (#846). MP3, M4A, Ogg, WAV and FLAC uploads were accepted but every
+  player skipped them ("skipping item with unrecognised type: audio/mpeg"). Every player now plays
+  an audio item through its video path (mute, live mute, skip on error, advance on end, loop). Full
+  screen shows a dark "now playing" card with the file name; in a zone it plays with no picture,
+  heard in the first zone on the web player and Tizen. Roku skips Ogg. SSSP3 is unchanged.
+
+- **Broadcast view and the vision mixer, self-hosted only** (#839). A Preview / Program mixer desk
+  with transitions, keyed graphics, scenes and camera control; stream out to YouTube, Facebook,
+  Twitch, any RTMP or SRT, or record to a file (a server-side Chromium renderer, encoded by ffmpeg);
+  a sound console with full channel strips, a master limiter and sound pads; browser guests with a
+  green room, background cut-out and mix-minus; and a running stream shown on signage screens in lip
+  sync. The renderer runs as an unprivileged `st-render` user when the server runs as root. No GPL
+  code is bundled: ffmpeg, Chromium and PulseAudio are operator-installed system packages, and the
+  dashboard shows the ffmpeg licence notice. On the hosted service none of it exists (`/api/mixer`
+  answers 404 `on_prem_only`). `docker-compose.example.yml` gains `init: true`.
+
+- **Dashboard themes** (#839): Graphite (the new default), Control room, Light, and Classic (the
+  3.x look). The Barlow typeface is bundled with its OFL licence.
+
+- **Organization hand-over and leave** (#839). An owner can give an organization to someone in it,
+  and a member can leave (the owner only by naming a successor); screens and files a leaver added
+  move to the owner's plan. A platform admin deleting an organization is first shown any Stripe
+  subscriptions still charging for it.
+
+- **Per-organization billing, off by default** (#839). With it off, limits and Stripe stay per
+  person exactly as before. `scripts/org-billing-switch.js` (`status`, `to-organizations`,
+  `to-people`) switches it and refuses while organizations and owners disagree.
+
+- **Duplicate a whole slide** (#832, #841): right-click a slide in the filmstrip, or **Duplicate
+  slide** on the Slide tab. The copy is a new, unpublished slide placed after the original. The
+  server now also treats a second slide claiming the same `widget_id` as unpublished, so a copy can
+  never replace its original on screen. Requested by @WirAGDD.
+
+- **API tokens can pair a screen and create a web player** (#827, #831). `POST /api/provision/pair`
+  and `POST /api/devices/web-player` accept a `full`-scope workspace token, bound to the token's
+  workspace and audited. Rate limited per token, with the failed-code lockout per token owner.
+  Requested by @freefos.
+
+- **Tizen follows the offline schedule plan while disconnected** (#825, #842), as Android does
+  since 3.1.4: playlist A, a gap, playlist B, from cached media only, committed only once every file
+  it needs is cached. Every Tizen 5.0+ panel on the new WGT opts in, so the server attaches the plan
+  (usually a few KB, at most 2 MB) to its payloads. Requested by @MashaWaleed.
+
+### Changed
+
+- ⚠️ **webOS and BrightSign videos now play their sound** (#844). Their shells pass
+  `autoplay_audio=1` so the queue chime can play; operator mutes, wall followers and the remote
+  mute still apply. Mute an item if it should stay silent on these players.
+
+- ⚠️ **YouTube items without "Play to end" stop at their duration on full-screen web players**
+  (#828, #830), as they already did in zones and on Android. Mostly items made before "Play to end"
+  existed; new YouTube items default to it and are unaffected.
+
+- **Screen share says why there is no sound** (#838), from what was picked: a window (cannot carry
+  sound), a tab with tab audio switched off, the entire screen without system audio, or Firefox /
+  Safari (cannot share screen sound).
+
+### Fixed
+
+- **An emergency alert outranks a screen share** (#845, #847). A share running when a head office
+  alert or a CAP feed alert is raised is ended (the presenter is told why), new shares are refused
+  while it is live, and the meeting-room code / QR is hidden; both come back when the alert ends.
+  A trigger fired at a screen directly hides the share and QR on the web, Android and native
+  players until it clears. Reported by @ChrisChrome.
+
+- **A YouTube live stream moves on at its item duration** (#828, #830). A live stream never ends,
+  and its reported length is the time since the broadcast started. Reported by @MarcinWad.
+
+- **Android: a screen share's sound plays as media, not as a voice call** (#840), the likely cause
+  of silent shares on Android TV sticks (not confirmed on the reporting stick).
+
+- **Web player: mute in a layout** works per item. An item muted in a layout zone kept its sound
+  (live and after a reload), and muting the first playlist item silenced every zone, because the
+  live toggle set one page-wide override checked against the first item; in full screen that
+  override also stuck to every later item until a reload. Each zone's media now resolves its mute
+  from its own item.
+
+- **Native player: a video kept playing past its end after a live mute toggle** (#844). Every later
+  event from the re-rendered item, including "ended", was dropped as stale.
+
+- **Android: the live mute toggle reaches a full-screen widget** (#844); it matched `content_id`
+  only, which a widget item has none of.
+
+- QA fixes from #839, one invariant and test each: device credentials only for roles that may
+  control the screen; the scheduler tick survives one screen's bad data; route errors answer in
+  JSON and malformed input is a 400; an API token reads its own workspace's files; a one-off
+  schedule is stored as a window it can run in; a layout change applies at once; `/flash` loads
+  with or without the slash; `/favicon.ico` is served; the OpenAPI document matches the responses;
+  and smaller ones listed in the PR.
+
+- Dashboard wording: the Now serving widget's chime note lists every player that chimes (it still
+  said web only), the queue page's activity list puts a space between the time and the event, the
+  Broadcast guest note describes each guest's own strip and "Hears show", and the Broadcast view
+  toast no longer promises a menu that view hides.
+
+### Website
+
+- New solution page **Queue management displays** (`/solutions/queue-management-display.html`),
+  linked from the home page and the solutions hub.
+- New guides: **Now serving queue**, **Music and audio** and **Broadcast view** (self-hosted), with
+  screenshots from a real server. The emergency alerts, triggers and slides guides and the emergency
+  alert solution page cover an alert outranking a screen share and duplicating a slide.
+
+### Dependencies
+
+- `fast-xml-parser` 5.12.0 (CVE-2026-126066, low; via `@azure/storage-blob`) (#848), `htmlparser2`
+  12.0.0 (#837), and routine server, Actions and Docker bumps (#834, #835, #836).
+
+### Contributors
+
+Thanks to @MashaWaleed, @freefos, @MarcinWad, @WirAGDD and @ChrisChrome for the issues behind this
+release.
+
+## 3.1.5
+
+### Added
+
+- **One free trial per screen** (#826). Hosted only. When an account on a running trial pairs a
+  screen, the screen is recorded in `trial_screen_ledger` under a hashed per-unit key (for the web
+  player, its install salt only, never the model-level hardware hash). A trial that pairs the third
+  screen one earlier unpaid trial already used is refused with `TRIAL_SCREEN_USED`, which opens the
+  upgrade prompt; the first two pass (on production, ordinary accounts re-used one screen at most).
+  Counted per account and per workspace, so invitees cannot split the move. Never applies to an
+  account that has paid (Stripe, comped or invoiced), a paying team, an entry older than a year, or
+  a self-hosted server; a row that stops counting passes to the next trial that pairs the screen. A
+  one-time backfill seeds the ledger from current trialing and lapsed-unpaid accounts. Account
+  deletion anonymizes an unpaid trial's rows and deletes a paid account's.
+
+- **Trial re-use review in the daily admin digest** (#826). A running trial with three or more
+  screens that shares a sign-in network with a recently lapsed unpaid trial, or holds screens an
+  earlier unpaid trial used, is listed under "Possible trial re-use". A signal for a person, never
+  a block. Each account is reported once (`trial_reuse_flags`), and only after an email digest was
+  delivered.
+
+### Changed
+
+- **Invited signups join the team instead of getting their own workspace** (#826). An account
+  created while an invite to its address is pending no longer gets a personal organization; the
+  invite is where it lands. The "No workspaces yet" screen now lists the person's pending invites
+  (verified addresses only, `GET /api/auth/my-invites`) with Accept, and offers "Create my own
+  workspace" (`POST /api/auth/own-workspace`) wherever signups get one, so an unwanted invite can
+  never keep anyone out. Joining a first workspace no longer bounces back to the empty screen.
+
+- Trial length lives in `server/lib/trial-days.js`; new indexes on `devices(user_id)` and
+  `device_fingerprints(device_id)`.
+
 ## 3.1.4
 
 ### Added

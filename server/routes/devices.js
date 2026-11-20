@@ -19,7 +19,7 @@ const { resourceAccess } = require('../lib/tenancy');
 // already rejects workspace_viewer — the same check requireFleetWrite performs in routes/triggers.js.
 const { requireScope } = require('../middleware/apiToken');
 const { ALLOWED_COMMANDS, LOCAL_API_COMMANDS, deliverCommand, validateCommand, requireCommandScope } = require('../lib/device-command');
-const { stripDeviceSecrets, stripDeviceSecretsForList, stripSecretsForTokens } = require('../lib/device-sanitize');
+const { stripDeviceSecrets, stripDeviceSecretsForList, stripSecretsForTokens, stripSecretsForReadOnly } = require('../lib/device-sanitize');
 const { layoutZones, orphanCountsByDevice } = require('../lib/zone-validate');
 const deviceSettings = require('../lib/device-settings'); // #150 delete+re-pair settings preservation
 const { normalizeTags, parseTags } = require('../lib/content-tags');
@@ -94,19 +94,22 @@ function pausedByPlan(devices) {
   let check;
   try { check = require('../ws/deviceSocket').checkDeviceAccess; } catch { return out; }
   if (typeof check !== 'function') return out; // socket layer not set up (tests, CLI)
-  const { getUserPlan, getUserDeviceCount } = require('../middleware/subscription');
+  const limits = require('../middleware/subscription');
   const owners = new Map();
   for (const d of devices) {
-    if (!d.user_id) continue;
-    if (!owners.has(d.user_id)) {
+    // Whoever this screen's limits belong to: the person who paired it, or its organization.
+    const subject = limits.limitSubject(d.user_id, d.workspace_id);
+    if (!subject.userId) continue;
+    const key = subject.scope + ':' + (subject.orgId || subject.userId);
+    if (!owners.has(key)) {
       let over = false;
       try {
-        const plan = getUserPlan(d.user_id);
-        over = !!plan && plan.max_devices !== -1 && getUserDeviceCount(d.user_id) > plan.max_devices;
+        const plan = limits.subjectPlan(subject);
+        over = !!plan && plan.max_devices !== -1 && limits.subjectDeviceCount(subject) > plan.max_devices;
       } catch { /* unknown: do not mark */ }
-      owners.set(d.user_id, over);
+      owners.set(key, over);
     }
-    if (!owners.get(d.user_id)) continue;
+    if (!owners.get(key)) continue;
     try {
       const a = check(d.id);
       if (a && a.allowed === false) out[d.id] = { reason: a.reason || 'device_limit' };
@@ -214,6 +217,25 @@ router.post('/move-workspace', (req, res) => {
   }
   const budget = moveLib.bringBudget(db, v);
   if (budget) return res.status(budget.status).json({ error: budget.error, code: budget.code });
+  // One free trial per screen applies to a MOVE as it does to pairing (lib/trial-screens.js
+  // checkTrialMove): otherwise re-used screens paired in a scratch workspace could be moved into
+  // the shared one, where the per-workspace count never saw them. Hosted only, like pairing; a
+  // fault skips the check rather than blocking a move.
+  if (!config.selfHosted) {
+    let refused = null;
+    try {
+      refused = require('../lib/trial-screens').checkTrialMove(db, { devices, toWorkspaceId: target.id,
+        ownerFor: (d) => (v.crossOrg ? v.ownerId : d.user_id) });
+      if (refused.allowed) refused = null;
+    } catch (e) { console.warn(`[trial-screens] move check skipped: ${e && e.message}`); }
+    if (refused) {
+      console.warn(`[trial-screens] refused move of ${refused.deviceId} into ${target.id}: screen used by an earlier unpaid trial (${refused.priorUserId}, ${refused.reused} re-used)`);
+      return res.status(403).json({
+        error: 'One of these screens has already been used with a free trial on another account. Choose a plan to add it to this workspace.',
+        code: 'TRIAL_SCREEN_USED', device_id: refused.deviceId,
+      });
+    }
+  }
   const sim = corpGuard.guarded(req, res, () => moveLib.simulate(db, req, devices, target, moveOpts(v)));
   if (!sim) return;
   const impact = moveImpact(sim);
@@ -258,7 +280,7 @@ router.post('/move-workspace', (req, res) => {
       try {
         emitToWorkspace(io.of('/dashboard'), workspaceRoom(m.from_workspace_id), 'dashboard:device-removed', { device_id: m.device_id });
         const row = db.prepare('SELECT * FROM devices WHERE id = ?').get(m.device_id);
-        if (row) emitToWorkspace(io.of('/dashboard'), workspaceRoom(target.id), 'dashboard:device-added', stripDeviceSecrets(row));
+        if (row) emitToWorkspace(io.of('/dashboard'), workspaceRoom(target.id), 'dashboard:device-added', stripDeviceSecretsForList(row));
         const { buildPlaylistPayload } = require('../ws/deviceSocket');
         require('../lib/command-queue').queueOrEmitPlaylistUpdate(io.of('/device'), m.device_id, buildPlaylistPayload);
       } catch (e) { console.warn(`[move-workspace] notify failed for ${m.device_id}: ${e && e.message}`); }
@@ -327,6 +349,9 @@ router.get('/:id', (req, res) => {
   // SELECT d.* now carries trigger_secret. A read-scoped token must not be able to turn "list my
   // screens" into "inject content on any of them" — see lib/device-sanitize.js.
   stripSecretsForTokens(device, req.viaToken);
+  // And a read-only member, by the same reasoning: each credential is a way round the write checks
+  // that already refuse this role. Same test the write gates use (requireFleetWrite).
+  stripSecretsForReadOnly(device, !ctx.actingAs && ctx.workspaceRole === 'workspace_viewer');
 
   const telemetry = db.prepare(
     'SELECT * FROM device_telemetry WHERE device_id = ? ORDER BY reported_at DESC LIMIT 20'
@@ -769,7 +794,7 @@ router.put('/:id', (req, res) => {
   const device = checkDeviceOwnership(req, res);
   if (!device) return;
 
-  const { name, notes, timezone, orientation, background_color, default_content_id, layout_id, ota_enabled, ota_beta, reboot_schedule, live_video_enabled, tags, screen_profile, ignore_battery } = req.body;
+  const { name, notes, timezone, orientation, background_color, default_content_id, layout_id, ota_enabled, ota_beta, reboot_schedule, live_video_enabled, tags, screen_profile, ignore_battery, native_video } = req.body;
   // Where the screen is (lib/local-conditions.js). Both coordinates or neither; both null clears.
   let locUpdate = null;
   if (req.body.latitude !== undefined || req.body.longitude !== undefined || req.body.location_label !== undefined) {
@@ -858,6 +883,11 @@ router.put('/:id', (req, res) => {
   // Air Touch: virtual mouse camera hand tracking flag stored in database
   if (req.body.air_touch_enabled !== undefined) {
     updates.push('air_touch_enabled = ?'); values.push(req.body.air_touch_enabled ? 1 : 0);
+  }
+  // Android "native 4K video": full-screen video on the hardware plane (NativeVideoPlane.kt). It
+  // travels in the playlist payload, so it is pushed below like orientation.
+  if (native_video !== undefined) {
+    updates.push('native_video = ?'); values.push(native_video ? 1 : 0);
   }
   // #12 scheduled reboot: device-local "HH:MM" (null/'' clears -> off). Reset the
   // once-per-day guard on any change so a newly-set time can still fire later today.
@@ -999,7 +1029,7 @@ router.put('/:id', (req, res) => {
      * one until it next reconnected. Push now (or queue for an offline screen). The group push
      * above already sent this screen a fresh payload when dynOps is set.
      */
-    const payloadFields = [orientation, timezone, background_color, default_content_id, layout_id, req.body.air_touch_enabled];
+    const payloadFields = [orientation, timezone, background_color, default_content_id, layout_id, req.body.air_touch_enabled, native_video];
     if (!dynOps.length && payloadFields.some((v) => v !== undefined)) {
       groupRules.pushTo(req.app.get('io'), [req.params.id]);
     }
@@ -1214,7 +1244,10 @@ router.post('/:id/trigger-config', requireScope('full'), (req, res) => {
       http_port: updated.trigger_http_port,
       udp_port: updated.trigger_udp_port,
       multicast_group: updated.trigger_multicast_group,
-      clear_all_token: updated.trigger_clear_all_token,
+      // GHSA-rvxj (B): the clear-all token is a trigger credential, withheld from API tokens on every
+      // path like the secret. A dashboard session still reads it back (the trigger panel shows it).
+      clear_all_token: req.viaToken ? undefined : updated.trigger_clear_all_token,
+      clear_all_token_set: !!updated.trigger_clear_all_token,
       // ⚠️ Deliberately NOT the secret. It is written and read back only through the dedicated
       // rotate route below, and never leaves the server to an API token at all.
       secret_set: !!updated.trigger_secret,
@@ -1449,14 +1482,50 @@ router.post('/:id/settings-pin', (req, res) => {
  * is gated for the mirror reason — it is the vMix display's only way back, and taking it away is a
  * denial of service on a screen the token was never given control of.
  */
+/*
+ * GHSA-rvxj 5.2: re-issue the device token of every screen that redeemed the current key (the
+ * display and its mirrors), then drop their live sockets so the holder of the old token is cut off
+ * now rather than at its next reconnect. A legitimate web player given the new URL presents the new
+ * key and is handed the new token by the same exchange; one still on the old URL is told the key is
+ * unknown (enrol_key_unknown) or that its stored token is invalid, which is what "New URL" promises.
+ */
+function revokeEnrolHolders(req, deviceId) {
+  const revoked = enrolKey.revokeRedeemedCredentials(db, deviceId);
+  if (!revoked.length) return revoked;
+  try {
+    const io = req.app.get('io');
+    if (io) for (const id of revoked) io.of('/device').in(id).disconnectSockets(true);
+  } catch (e) { console.warn(`[enrol] disconnect after revoke failed for ${deviceId}: ${e.message}`); }
+  return revoked;
+}
+
+/*
+ * ⚠️ AND NEVER FROM AN API TOKEN, even a full-scope one (GHSA-rvxj 2.3).
+ *
+ * This route hands back the raw key and the player URL, i.e. a transferable "be this screen"
+ * credential for an EXISTING display — one a human may have paired and configured, which the token
+ * never created. lib/device-sanitize.js withholds enrol_key from every token read for exactly that
+ * reason; this was the one route that still returned it. #827 deliberately lets a full token CREATE
+ * a web player (POST /api/devices/web-player) and get that new display's URL once, at creation — a
+ * provisioning flow for a screen the integration itself brings into being. Re-fetching or rolling an
+ * existing screen's credential is a dashboard action. Refused before the device lookup, so it does
+ * not confirm which ids exist. Revoking (DELETE below) hands nothing out and stays available.
+ */
 router.post('/:id/enrol-key', requireScope('full'), (req, res) => {
+  if (req.viaToken) {
+    return res.status(403).json({
+      error: 'An API token cannot mint or roll a display link for an existing screen. Use the dashboard, or create a new web player with POST /api/devices/web-player.',
+      code: 'ENROL_KEY_DASHBOARD_ONLY',
+    });
+  }
   const device = checkDeviceOwnership(req, res);
   if (!device) return;
   // 3.0 mirrors: a link always names the ORIGINAL; a mirror is what a second opening of it becomes.
   if (device.mirror_of) return res.status(409).json({ error: 'This screen is a mirror. Its display link is the original display’s link: open the original to see or replace it.', code: 'MIRROR' });
+  const revoked = revokeEnrolHolders(req, req.params.id);
   const key = enrolKey.setEnrolKey(db, req.params.id);
   const rolled = !!device.enrol_key;
-  console.warn(`[enrol] ${rolled ? 'rolled' : 'minted'} enrolment key for device ${req.params.id} (user ${req.user.id})`);
+  console.warn(`[enrol] ${rolled ? 'rolled' : 'minted'} enrolment key for device ${req.params.id} (user ${req.user.id})${revoked.length ? `; re-issued the token of ${revoked.length} screen(s) that had redeemed the old one` : ''}`);
   res.json({
     success: true,
     id: req.params.id,
@@ -1465,6 +1534,8 @@ router.post('/:id/enrol-key', requireScope('full'), (req, res) => {
     // Built from the request's own origin so it is right on a LAN address, a tunnel or a domain,
     // without the operator having to know which one this instance answers on.
     player_url: enrolKey.playerUrl(`${req.protocol}://${req.get('host')}`, key),
+    // GHSA-rvxj 2.2: said, not refused — LAN installs over HTTP are supported.
+    ...(enrolKey.cleartextWarning(req) ? { warning: enrolKey.cleartextWarning(req) } : {}),
   });
 });
 
@@ -1473,8 +1544,9 @@ router.post('/:id/enrol-key', requireScope('full'), (req, res) => {
 router.delete('/:id/enrol-key', requireScope('full'), (req, res) => {
   const device = checkDeviceOwnership(req, res);
   if (!device) return;
+  const revoked = revokeEnrolHolders(req, req.params.id);
   enrolKey.clearEnrolKey(db, req.params.id);
-  console.warn(`[enrol] revoked enrolment key for device ${req.params.id} (user ${req.user.id})`);
+  console.warn(`[enrol] revoked enrolment key for device ${req.params.id} (user ${req.user.id})${revoked.length ? `; re-issued the token of ${revoked.length} screen(s) that had redeemed it` : ''}`);
   res.json({ success: true, id: req.params.id, enrol_key: null });
 });
 
@@ -1618,7 +1690,11 @@ router.post('/:id/unblock', (req, res) => {
 router.post('/:id/re-adopt', (req, res) => {
   const device = checkDeviceOwnership(req, res);
   if (!device) return;
-  const { fingerprint } = req.body || {};
+  // The dashboard sends the opaque `ref` from GET /removed (fingerprints are no longer listed);
+  // an API client that already knows the fingerprint may still send it.
+  const body = req.body || {};
+  const fingerprint = body.ref ? deviceSettings.fingerprintForRef(device.workspace_id, body.ref) : body.fingerprint;
+  if (body.ref && !fingerprint) return res.status(404).json({ error: 'No saved settings for that fingerprint' });
   if (!fingerprint) return res.status(400).json({ error: 'fingerprint required' });
   const snap = deviceSettings.getByFingerprint(fingerprint);
   if (!snap) return res.status(404).json({ error: 'No saved settings for that fingerprint' });

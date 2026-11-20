@@ -14,6 +14,72 @@
   ],
   "releases": [
     {
+      "version": "3.2.4",
+      "date": "2026-11-17",
+      "notes": [
+        "Security update: please upgrade. Kiosk buttons can no longer run scripts, and on the hosted service widget isolation is always on.",
+        "Kiosk unlock, forced updates and Wi-Fi changes on screens are now for workspace admins, like the Terminal. Editors no longer see those buttons.",
+        "With approval on, changing a schedule's content or a live kiosk page now waits for a reviewer.",
+        "Roku and Samsung (Tizen) screens stay paired after a network or server outage, and Android, webOS and web players recover better from crashes, failed updates and YouTube outages.",
+        "Schedules that repeat for a full 24 hours now play all day, and 13 more guide pages now have their tutorial video."
+      ]
+    },
+    {
+      "version": "3.2.3",
+      "date": "2026-11-17",
+      "notes": [
+        "Security update: please upgrade if other people have editor or viewer logins. Editors can no longer run commands, install apps or change the server address on screens; those are now for workspace admins.",
+        "Shell output and debug logs are now shown only to people who may run commands, and your sign-in is no longer put in screenshot or download links.",
+        "\"New URL\" on a web player link now really cuts off whoever used the old link. A screen set up through that old link needs the new one.",
+        "Copy to another screen now keeps each item's dayparting, mute and on/off settings, and calendar schedules that repeat every few weeks or months show on the right days.",
+        "Dashboard language and theme now follow your account across browsers."
+      ]
+    },
+    {
+      "version": "3.2.2",
+      "date": "2026-11-16",
+      "notes": [
+        "Fixed: items you muted could play with sound on web player screens after a reload, or after the first touch on a touchscreen. Muted items now stay silent.",
+        "Self-hosted Linux servers (not Docker): Update now could fail while installing and again while rolling back. Fixed. If you already installed the updater, the release notes have a one-time step.",
+        "The updater installer and the install scripts now work when the app folder belongs to the service user, and agree on one service name.",
+        "New guides for running ScreenTinker in Docker, including the extra image needed for Broadcast streaming."
+      ]
+    },
+    {
+      "version": "3.2.1",
+      "date": "2026-11-16",
+      "notes": [
+        "Android screens can play full-screen video at true 4K on boxes whose menus run at 1080p, such as Chromecast with Google TV. Turn on Native 4K video in the screen's settings. Videos shown this way start without a transition and look black in screenshots.",
+        "Transitions now crossfade between items inside layout zones on web player screens, instead of cutting.",
+        "Each queue has a Show on a screen button that adds its Now serving widget to a playlist in one step.",
+        "Android screens that restart during their scheduled off hours now get back online before going dark, instead of staying offline until morning.",
+        "When an Android screen cannot follow a power schedule, the dashboard now says it needs the Accessibility permission rather than asking you to update it. The getting-started guide also no longer gets stuck on its last step."
+      ]
+    },
+    {
+      "version": "3.2.0",
+      "date": "2026-11-12",
+      "notes": [
+        "New Now serving queues: customers take a number from a QR code, staff call the next number from a phone, and a widget shows it on screen with an optional chime.",
+        "Uploaded audio files (MP3 and others) now play on screens instead of being skipped. Full screen shows a now playing card; in a zone they play without a picture.",
+        "An emergency alert now always takes over a screen, ending any screen share on it and hiding the share code until the alert ends.",
+        "You can duplicate a whole slide from the slide editor.",
+        "LG webOS and BrightSign screens now play the sound of videos. Mute an item if it should stay silent.",
+        "YouTube items without Play to end now stop at their set duration on every screen, and live streams move on at their duration.",
+        "New dashboard themes, with a fresh default look. To keep the old look, pick Classic under Settings, Appearance.",
+        "Self-hosted servers gain a Broadcast view: a vision mixer that can stream to YouTube, Twitch and others."
+      ]
+    },
+    {
+      "version": "3.1.5",
+      "date": "2026-11-08",
+      "notes": [
+        "Each screen gets one free trial. A screen that already ran a trial on another account asks for a plan before it can be added again; screens you already have keep playing.",
+        "Someone you invite to your workspace now lands straight in it, without an empty workspace of their own beside it.",
+        "If you sign in and have no workspace, you now see any invites waiting for you and can accept one, or create a workspace of your own."
+      ]
+    },
+    {
       "version": "3.1.4",
       "date": "2026-11-06",
       "notes": [

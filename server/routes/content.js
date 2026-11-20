@@ -417,7 +417,7 @@ router.post('/uploads', checkStorageLimit, (req, res) => {
    * passed (see uploadSession.reservedBytes). The check and the INSERT below run in one synchronous
    * stretch with no await between them, so two concurrent creates cannot both see the same room.
    */
-  const rawRoom = subscriptionLimits.storageRoomBytes(req.user.id);
+  const rawRoom = subscriptionLimits.storageRoomBytes(req.user.id, req.workspaceId);
   const reserved = rawRoom === null ? 0 : uploadSession.reservedBytes(req.user.id);
   const room = rawRoom === null ? null : rawRoom - reserved;
   if (room !== null && declared > room) {
@@ -554,7 +554,7 @@ router.post('/uploads/:id/finalize', async (req, res) => {
    * session is discarded on refusal: the client forgets a completed session and starts a new one
    * on retry, so keeping it would only pin a reservation until the sweeper.
    */
-  const room = subscriptionLimits.storageRoomBytes(session.user_id);
+  const room = subscriptionLimits.storageRoomBytes(session.user_id, session.workspace_id);
   if (room !== null && offset > room) {
     uploadSession.discard(session);
     return res.status(403).json({
@@ -862,6 +862,17 @@ function contentWritable(req, content) {
   return true;
 }
 
+// GHSA-rvxj 9.1: in a workspace that requires review, deleting content a published playlist plays is
+// a change to live playback, made with no reviewer: purgeContentRow scrubs it out of the published
+// copies and pushes the screens. So only someone who could approve it (a reviewer or a workspace
+// admin, release-policy.mayChangeLiveUnreviewed) may; an editor removes it from the playlist and
+// publishes that through review. Returns the refusal message, or null. ⚠️ Callers ask BEFORE any
+// side effect: the batch route asks for every id before it deletes one.
+function liveDeleteRefusal(req, content) {
+  if (!content) return null;
+  return require('../lib/release-policy').liveDeleteRefusal(db, { workspaceId: content.workspace_id, kind: 'content', id: content.id, label: content.filename, user: req.user });
+}
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // #213: shared single-row teardown used by DELETE /:id and POST /batch/delete. Removes the
@@ -1004,6 +1015,8 @@ router.post('/batch/delete', (req, res) => {
     const content = db.prepare('SELECT * FROM content WHERE id = ?').get(id);
     if (!content) return res.status(404).json({ error: `Content not found: ${id}` });
     if (!contentWritable(req, content)) return res.status(403).json({ error: `Access denied for content: ${id}` });
+    const refusal = liveDeleteRefusal(req, content);
+    if (refusal) return res.status(403).json({ error: refusal, code: 'review_required', id });
     rows.push(content);
   }
 
@@ -1521,6 +1534,8 @@ router.delete('/:id', (req, res) => {
   if (!content) return;
   // Validate UUID format to prevent LIKE wildcard injection in the snapshot scrub.
   if (!UUID_RE.test(req.params.id)) return res.status(400).json({ error: 'Invalid content ID format' });
+  const refusal = liveDeleteRefusal(req, content);
+  if (refusal) return res.status(403).json({ error: refusal, code: 'review_required' });
 
   // #213: shared teardown (file removal + snapshot scrub + row delete). Returns the affected
   // device ids so we can push a refresh.

@@ -269,6 +269,15 @@ router.put('/:id/security-settings', (req, res) => {
     return res.status(400).json({ error: 'widgetSandboxIsolationDisabled must be boolean' });
   }
   const next = req.body.widgetSandboxIsolationDisabled ? 1 : 0;
+  /*
+   * Self-hosted only. With isolation off, a widget runs as THIS server's origin, the origin whose
+   * localStorage holds every dashboard session. On a hosted instance that origin is shared by every
+   * tenant, so one org switching it off could lift another org's (or a platform admin's) session by
+   * getting them to open a widget's /render link. A self-hosted operator owns the whole origin.
+   */
+  if (next === 1 && !appConfig.selfHosted) {
+    return res.status(403).json({ error: 'Turning off widget sandbox isolation is only available on self-hosted installs', code: 'WIDGET_ISOLATION_SELF_HOSTED_ONLY' });
+  }
   if (next === 1) {
     const typed = String(req.body?.confirmationPhrase || '').trim();
     if (typed !== WIDGET_SANDBOX_CONFIRM_PHRASE) {
@@ -282,11 +291,41 @@ router.put('/:id/security-settings', (req, res) => {
   db.prepare(
     "UPDATE organizations SET widget_sandbox_isolation_disabled = ?, updated_at = strftime('%s','now') WHERE id = ?"
   ).run(next, ws.organization_id);
+
+  /*
+   * The setting changes two things a screen already holds: the sandbox the player frames each widget
+   * in (widget_allow_same_origin in the payload) and the sandbox baked into a webpage widget's render
+   * page, which a player caches for a year under ?rev=<updated_at>. Without a rev bump and a push,
+   * turning isolation off changed nothing on screen (a page that needs its own origin, e.g. one
+   * that reads localStorage, stayed white) until each widget happened to be edited.
+   */
+  let bumped = 0;
+  if (!current || Number(current.v || 0) !== next) {
+    try {
+      const ids = db.prepare('SELECT id FROM widgets WHERE workspace_id IN (SELECT id FROM workspaces WHERE organization_id = ?)')
+        .all(ws.organization_id).map((r) => r.id);
+      if (ids.length) {
+        bumped = db.prepare(
+          "UPDATE widgets SET updated_at = strftime('%s','now') WHERE workspace_id IN (SELECT id FROM workspaces WHERE organization_id = ?)"
+        ).run(ws.organization_id).changes || 0;
+        const io = req.app.get('io');
+        if (io) {
+          const { devicesPlayingWidget } = require('../lib/devices-playing');
+          const { buildPlaylistPayload } = require('../ws/deviceSocket');
+          const commandQueue = require('../lib/command-queue');
+          const devices = new Set();
+          for (const id of ids) for (const d of devicesPlayingWidget(id)) devices.add(d);
+          for (const d of devices) commandQueue.queueOrEmitPlaylistUpdate(io.of('/device'), d, buildPlaylistPayload);
+        }
+      }
+    } catch (e) { console.warn(`[widget-sandbox] refresh after toggle failed: ${e && e.message}`); }
+  }
+
   req.workspaceId = ws.id; // stamp tenant for activityLogger row
   logActivity(
     req.user.id,
     'org_widget_sandbox_isolation_setting_changed',
-    `organization_id=${ws.organization_id} widgetSandboxIsolationDisabled=${next}`,
+    `organization_id=${ws.organization_id} widgetSandboxIsolationDisabled=${next} widgetsBumped=${bumped}`,
     null,
     getClientIp(req),
     ws.id
@@ -296,6 +335,7 @@ router.put('/:id/security-settings', (req, res) => {
     organization_id: ws.organization_id,
     widgetSandboxIsolationDisabled: !!next,
     changed: !!current && Number(current.v || 0) !== next,
+    widgetsBumped: bumped,
   });
 });
 
@@ -702,7 +742,11 @@ router.put('/:id/members/:userId', (req, res) => {
 // since their access comes from org_members anyway, and (b) removing the
 // last workspace_admin which would leave the workspace headless.
 router.delete('/:id/members/:userId', (req, res) => {
-  const ws = loadWorkspace(req, res, true);
+  // Leaving is the member's own call: anyone may remove THEMSELF (it used to answer "Admin access
+  // required"). Removing someone else is still an administrator's. The two guards below apply
+  // either way, worded for the person they are stopping.
+  const self = req.params.userId === req.user.id;
+  const ws = loadWorkspace(req, res, !self);
   if (!ws) return;
   const member = db.prepare('SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?')
     .get(ws.id, req.params.userId);
@@ -711,18 +755,27 @@ router.delete('/:id/members/:userId', (req, res) => {
     "SELECT 1 FROM organization_members WHERE organization_id = ? AND user_id = ? AND role = 'org_owner'"
   ).get(ws.organization_id, req.params.userId);
   if (orgOwner) {
+    if (self) return res.status(409).json({ error: 'You own this organization. Hand it to someone else first (Settings), then you can leave.', code: 'OWNER_MUST_HAND_OVER' });
     return res.status(403).json({ error: 'Cannot remove the organization owner' });
   }
   if (member.role === 'workspace_admin' && countWorkspaceAdmins(ws.id) <= 1) {
-    return res.status(409).json({ error: 'Cannot remove the last admin' });
+    const others = db.prepare('SELECT COUNT(*) AS c FROM workspace_members WHERE workspace_id = ? AND user_id != ?').get(ws.id, req.params.userId).c;
+    // The last person in a workspace leaves nobody without an administrator.
+    if (!(self && others === 0)) {
+      return res.status(409).json(self
+        ? { error: 'You are the only administrator here. Make someone else an administrator first.', code: 'LAST_WORKSPACE_ADMIN' }
+        : { error: 'Cannot remove the last admin' });
+    }
   }
   // What they set up here under their own name goes with the membership (Canva links, folder syncs,
   // REST-hook subscriptions) - lib/user-deletion.js releaseWorkspaceMember.
+  let released = null;
   db.transaction(() => {
     db.prepare('DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?')
       .run(ws.id, req.params.userId);
-    releaseWorkspaceMember(db, { userId: req.params.userId, workspaceIds: [ws.id] });
+    released = releaseWorkspaceMember(db, { userId: req.params.userId, workspaceIds: [ws.id] });
   })();
+  require('../lib/user-deletion').pushMovedScreens(req.app.get('io'), released, req.params.userId);
   // Their open dashboards joined this workspace's socket room at connect; take them out of it.
   try { require('../ws/dashboardSocket').dropUserFromWorkspace(req.params.userId, ws.id); } catch (_) { /* best-effort: writes are re-checked live anyway */ }
   res.json({ success: true });

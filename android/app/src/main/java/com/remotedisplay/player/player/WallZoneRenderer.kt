@@ -19,6 +19,7 @@ import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.remotedisplay.player.util.DebugLog
+import com.remotedisplay.player.util.LogUrl
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -49,7 +50,9 @@ class WallZoneRenderer(
     // overlay and anything added later (trigger layer, kiosk).
     private val stageIndex: () -> Int,
     private val syncedNow: () -> Long,
-    private val report: (String) -> Unit = {}
+    private val report: (String) -> Unit = {},
+    // Screen-wide silence (trigger alarm, talk/PA call): MediaPlayerManager.mayBeHeard.
+    private val mayBeHeard: () -> Boolean = { true },
 ) {
     private val TAG = "WallZones"
     private val handler = Handler(Looper.getMainLooper())
@@ -288,8 +291,9 @@ class WallZoneRenderer(
             }
             val item = list[t.index]
             val m0 = mimeOf(item)
+            // An audio clip restarts per cycle like a video (MediaKind).
             val key = WallZones.mountKey(t.index, identity(item),
-                m0.startsWith("video/") && !isLive(m0) && m0 != "video/youtube", t.cycle)
+                (m0.startsWith("video/") && !isLive(m0) && m0 != "video/youtube") || MediaKind.isAudio(m0), t.cycle)
             if (key != zs.key) {
                 try { mount(zs, item, t, list.getOrNull(t.prevIndex)) } catch (e: Throwable) {
                     Log.w(TAG, "zone ${zs.z.name}: mount failed: ${e.message}")
@@ -422,11 +426,18 @@ class WallZoneRenderer(
         return when {
             widgetType != null || widgetId != null -> {
                 val wv = WebView(context).also { com.remotedisplay.player.util.WebViewSupport.configure(it, "WallZone") }
+                var media: Media? = null
+                // The "Now serving" chime (QueueChimeBridge) follows the wall's audio rule: only the
+                // screen and zone that WallZones.audible picks may sound, so a wall chimes once, not
+                // once per panel; and only while this widget is still mounted.
+                wv.addJavascriptInterface(QueueChimeBridge("wall zone '${zs.z.name}'", {
+                    audible && media?.released == false && mayBeHeard()
+                }), QueueChime.BRIDGE)
                 wv.loadUrl("$serverUrl/api/widgets/$widgetId/render" +
                     (if (deviceId.isNotEmpty()) "?device=" + Uri.encode(deviceId) else "?d=") + "&rev=" + a.optLong("widget_rev", 0L) +
                     com.remotedisplay.player.util.WidgetUrls.transparentParam(a.optInt("transparent_bg", 0) == 1) +
                     com.remotedisplay.player.util.WidgetUrls.panelFragment(a.optString("widget_panel", "")))
-                Media(wv)
+                Media(wv).also { media = it }
             }
             mime == ItemTiming.BUNDLE_MIME -> {
                 val wv = WebView(context).also { com.remotedisplay.player.util.WebViewSupport.configure(it, "WallZone") }
@@ -462,13 +473,16 @@ class WallZoneRenderer(
                     handler.post {
                         if (m.released) return@post
                         if (bmp != null) try { iv.setImageBitmap(bmp) } catch (_: Throwable) {}
-                        else DebugLog.w(TAG, "'${zs.z.name}': unloadable image ${cid ?: url}")
+                        else DebugLog.w(TAG, "'${zs.z.name}': unloadable image ${cid ?: LogUrl.redact(url)}")
                         revealers[m]?.invoke()
                     }
                 }.start()
                 m
             }
             mime.startsWith("video/") && mime != "video/youtube" -> buildVideo(zs, a, t, mime, audible, frozenAtEnd)
+            // An uploaded audio file (MediaKind): a clip on the wall clock with no picture. Audible
+            // only in the wall's audio zones, like a video (WallZones.audible above).
+            MediaKind.isAudio(mime) -> buildVideo(zs, a, t, mime, audible, frozenAtEnd)
             // YouTube (cannot be put on a clock) and unknown types: the zone shows its background.
             else -> null
         }
@@ -476,7 +490,9 @@ class WallZoneRenderer(
 
     private fun buildVideo(zs: ZoneState, a: JSONObject, t: WallZones.Target, mime: String, audible: Boolean, frozenAtEnd: Boolean): Media? {
         val src = srcOf(a) ?: return null
-        val pv = (android.view.LayoutInflater.from(context)
+        // Audio (MediaKind) has no picture: an empty view, not a PlayerView and its black shutter.
+        val audio = MediaKind.isAudio(mime)
+        val pv = if (audio) null else (android.view.LayoutInflater.from(context)
             .inflate(com.remotedisplay.player.R.layout.zone_player, null) as PlayerView).apply {
             useController = false
             resizeMode = when (fitOf(a, zs.z)) {
@@ -492,7 +508,7 @@ class WallZoneRenderer(
                     .build()
             }
         }
-        val m = Media(pv, player = p)
+        val m = Media(pv ?: View(context), player = p)
         val live = isLive(mime)
         m.alignable = !live && !frozenAtEnd
         val mountedAt = syncedNow()
@@ -554,10 +570,12 @@ class WallZoneRenderer(
                 m.health?.error(SystemClock.elapsedRealtime())
             }
         })
-        pv.player = p
+        pv?.player = p
         p.prepare()
         p.playWhenReady = !frozenAtEnd
-        if (frozenAtEnd) revealNow(m)
+        // Audio never renders a first frame: reveal (and drop the outgoing picture) at once rather
+        // than holding the previous item over it until REVEAL_TIMEOUT_MS.
+        if (frozenAtEnd || audio) revealNow(m)
         return m
     }
 

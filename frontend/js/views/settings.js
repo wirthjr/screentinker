@@ -1,4 +1,5 @@
 import { api } from '../api.js';
+import { saveAccountPref } from '../lib/account-prefs.js';
 import { SPONSOR_URL } from '../components/plan-nudges.js';
 import { mountCanvaSettings } from '../components/canva-settings.js';
 import * as whatsNew from '../components/whats-new.js';
@@ -18,6 +19,8 @@ import { mountScimSettings } from '../components/scim-settings.js';
 import { mountBrandKit } from '../components/brand-kit-editor.js';
 import { formatRow, buyPack, usd } from '../components/ai-hosted-picker.js';
 import { mountDeleteAccountCard } from '../components/delete-account.js';
+import { mountLeaveOrganizations } from '../components/leave-organization.js';
+import { mountThemePicker } from '../components/theme-picker.js';
 
 export async function render(container) {
   const serverUrl = `${window.location.protocol}//${window.location.host}`;
@@ -37,6 +40,8 @@ export async function render(container) {
   // an Enterprise customer's own admins never saw it and only the platform team could brand them.
   const canBrandWorkspace = isSuperAdmin || (!!user.current_workspace_id
     && (user.current_org_role === 'org_owner' || user.current_org_role === 'org_admin' || user.current_workspace_role === 'workspace_admin'));
+  // The opt-out is self-hosted only (the server refuses it on hosted). A hosted org that turned it off
+  // before 3.2.4 still sees the switch, so it can turn isolation back on.
   const widgetIsolationDisabled = !!user.current_organization?.widget_sandbox_isolation_disabled;
   const WIDGET_ISOLATION_CONFIRM_PHRASE = 'I understand I am enabling a security hole';
   const liveFieldPatchOn = !!user.current_organization?.live_field_patch;
@@ -54,6 +59,13 @@ export async function render(container) {
       </div>
     </div>
 
+    <!-- How the dashboard looks (components/theme-picker.js). First, because it is the setting people
+         look for on their first visit here. -->
+    <div class="settings-section" id="appearanceCard">
+      <h3>${t('appearance.title')}</h3>
+      <p style="font-size:13px;color:var(--text-secondary);margin-bottom:12px">${t('appearance.intro')}</p>
+      <div id="appearanceBody"></div>
+    </div>
     <div class="settings-section">
       <h3>${t('settings.account')}</h3>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
@@ -260,7 +272,7 @@ export async function render(container) {
       </div>
     </div>` : ''}
 
-    ${canManageOrgSecurity ? `
+    ${canManageOrgSecurity && (user.self_hosted === true || widgetIsolationDisabled) ? `
     <div class="settings-section">
       <h3>Security</h3>
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap">
@@ -428,6 +440,11 @@ export async function render(container) {
 
     <!-- Self-service account deletion (components/delete-account.js). The public /delete-account page
          links here as #/settings?section=delete-account. -->
+    <!-- Leaving an organization, or (its owner) handing it over and leaving (components/leave-organization.js). -->
+    <div class="settings-section" id="leaveOrganizationsCard">
+      <h3>${t('org_leave.title')}</h3>
+      <div id="leaveOrganizationsBody"></div>
+    </div>
     <div class="settings-section" id="deleteAccountCard">
       <h3>${esc(t('account_delete.title'))}</h3>
       <div id="deleteAccountBody"></div>
@@ -595,16 +612,23 @@ export async function render(container) {
   });
 
   // Export data handler
+  mountThemePicker(document.getElementById('appearanceBody'));
+  mountLeaveOrganizations(document.getElementById('leaveOrganizationsBody'));
   mountDeleteAccountCard(document.getElementById('deleteAccountBody'));
   if (new URLSearchParams(window.location.hash.split('?')[1] || '').get('section') === 'delete-account') {
     document.getElementById('deleteAccountCard')?.scrollIntoView({ block: 'start' });
   }
 
-  document.getElementById('exportDataBtn')?.addEventListener('click', () => {
+  document.getElementById('exportDataBtn')?.addEventListener('click', async () => {
     const includeFiles = document.getElementById('exportIncludeFiles')?.checked;
-    const token = localStorage.getItem('token');
-    const url = `/api/status/export?token=${token}${includeFiles ? '&include_files=true' : ''}`;
-    window.location.href = url;
+    // GHSA-rvxj: never the session token in the URL. A single-use, 60-second ticket fetched with the
+    // header; the browser then downloads straight to disk (no blob held in memory).
+    try {
+      const { ticket } = await api.post('/status/export-ticket', {});
+      window.location.href = `/api/status/export?ticket=${encodeURIComponent(ticket)}${includeFiles ? '&include_files=true' : ''}`;
+    } catch (err) {
+      showToast(err.message || String(err), 'error');
+    }
   });
 
   // Import data handler
@@ -700,6 +724,7 @@ export async function render(container) {
     // setLanguage dispatches hashchange so the router re-renders the current
     // view (including this settings page) with new strings — no refresh needed.
     setLanguage(e.target.value);
+    saveAccountPref('language', getLanguage());
   });
 
   // API Tokens — available to every user (manages their own, workspace-scoped).

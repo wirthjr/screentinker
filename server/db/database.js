@@ -1639,6 +1639,17 @@ const migrations = [
    * no way to express "this screen overrides its group", and no way to revert.
    */
   "ALTER TABLE devices ADD COLUMN playlist_source TEXT",
+  // The stream mixer's strips (programme, bed, line, master): lib/stream-audio.js.
+  "ALTER TABLE stream_outputs ADD COLUMN audio_mix TEXT",
+  "ALTER TABLE stream_outputs ADD COLUMN record INTEGER NOT NULL DEFAULT 0",
+  // A stream output's open guest invite, so a restart does not end it: lib/mixer-guests.js.
+  "ALTER TABLE stream_outputs ADD COLUMN guest_invite TEXT",
+  "ALTER TABLE stream_outputs ADD COLUMN guest_invite_until INTEGER",
+  // A stream the operator had running comes back on standby after a restart, with its screens: routes/stream-out.js.
+  "ALTER TABLE stream_outputs ADD COLUMN resume_state TEXT",
+  "ALTER TABLE stream_outputs ADD COLUMN screens_json TEXT",
+  "ALTER TABLE stream_outputs ADD COLUMN screens_sound INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE stream_outputs ADD COLUMN guest_personal TEXT",
 
   /*
    * What an ACTIVE SCHEDULE is currently imposing, kept apart from what the device is normally on.
@@ -2509,6 +2520,12 @@ const migrations = [
   "ALTER TABLE users ADD COLUMN ui_mode TEXT NOT NULL DEFAULT 'simple'",
   "ALTER TABLE users ADD COLUMN onboarded_at INTEGER",
   /*
+   * Per-account dashboard language and theme (lib/account-prefs.js). NULL = not chosen: the browser's
+   * own choice stands, as before these existed. No default, so nobody's current setting changes.
+   */
+  "ALTER TABLE users ADD COLUMN language TEXT",
+  "ALTER TABLE users ADD COLUMN theme TEXT",
+  /*
    * Trial-to-paid funnel (lib/conversion-events.js). Hosted only: nothing is written when
    * SELF_HOSTED is set. No foreign keys, like the other log tables; user deletion removes a
    * user's rows (lib/user-deletion.js).
@@ -2565,6 +2582,28 @@ const migrations = [
      renewal_at INTEGER NOT NULL,
      sent_at INTEGER NOT NULL DEFAULT (strftime('%s','now')),
      PRIMARY KEY (user_id, milestone_days))`,
+  /*
+   * One free trial per screen (lib/trial-screens.js). trial_screen_ledger: a screen's per-unit
+   * identity (hashed, never the raw fingerprint) against the first trialing account that paired
+   * it. Deliberately NOT keyed or cascaded on devices: deleting a screen and re-pairing it is the
+   * very move this exists to see. No foreign keys; account deletion anonymizes user_id rather than
+   * deleting, so a screen stays burned. trial_reuse_flags: which accounts the daily digest has
+   * already reported for review (services/feedback-digest.js), so each is reported once.
+   */
+  `CREATE TABLE IF NOT EXISTS trial_screen_ledger (
+     screen_key TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL,
+     organization_id TEXT,
+     first_trial_at INTEGER NOT NULL,
+     last_seen_at INTEGER NOT NULL)`,
+  'CREATE INDEX IF NOT EXISTS idx_trial_screen_ledger_user ON trial_screen_ledger(user_id)',
+  // The one-trial-per-screen lookups (a device's fingerprints; a user's screens) on the pairing route.
+  'CREATE INDEX IF NOT EXISTS idx_device_fingerprints_device ON device_fingerprints(device_id)',
+  'CREATE INDEX IF NOT EXISTS idx_devices_user ON devices(user_id)',
+  `CREATE TABLE IF NOT EXISTS trial_reuse_flags (
+     user_id TEXT PRIMARY KEY,
+     first_flagged_at INTEGER NOT NULL DEFAULT (strftime('%s','now')),
+     detail TEXT)`,
   /*
    * 3.0: single-use codes handing a single sign-on session to the Manager app (routes/auth.js
    * /sso/app-exchange). Stored hashed, live for 2 minutes, deleted on use and swept on each insert.
@@ -2668,6 +2707,19 @@ const migrations = [
    * upgrade changes nobody.
    */
   'ALTER TABLE users ADD COLUMN disabled_at INTEGER',
+  /*
+   * "The owner of this address has proved it is theirs", kept apart from email_verified.
+   *
+   * email_verified answers "should this account see the confirm-your-email banner", and an account
+   * an administrator creates is marked verified so it does not carry a banner nobody can clear.
+   * But the administrator chose that account's password, so "verified" there says nothing about
+   * who holds the mailbox, and GET /api/auth/my-invites was treating it as if it did.
+   *
+   * DEFAULT 1: every existing account and every other way an account is made keeps exactly the
+   * behaviour it had. Only POST /api/admin/users writes 0, and a link mailed to the address
+   * (password reset, email verification) sets it back to 1.
+   */
+  'ALTER TABLE users ADD COLUMN email_proven INTEGER NOT NULL DEFAULT 1',
   // One row per organization that has turned provisioning on. default_* is optional access every
   // provisioned person gets, on top of whatever their groups map to.
   `CREATE TABLE IF NOT EXISTS org_scim_settings (
@@ -3561,6 +3613,12 @@ const migrations = [
   // without the guide being live. When on AND the video has tracks, visitors get the guide (the
   // /listen poll exposes the tracks) and the player shows a "Scan for audio guide" QR while it plays.
   "ALTER TABLE content ADD COLUMN audio_guide_enabled INTEGER NOT NULL DEFAULT 0",
+  /*
+   * GHSA-rvxj 5.2 (lib/enrol-key.js revokeRedeemedCredentials): 1 once the enrolment-key exchange has
+   * handed this row's device_token to a key holder. Rolling or clearing the key then re-issues the
+   * token of every marked row, so a leaked URL's redeemer is cut off. Not a secret — a flag.
+   */
+  'ALTER TABLE devices ADD COLUMN enrol_redeemed INTEGER NOT NULL DEFAULT 0',
 ];
 // Apply each ALTER idempotently. A "duplicate column name" / "already exists"
 // error means the column is already present (expected on a migrated DB) - benign.
@@ -3722,6 +3780,21 @@ try {
     if (n > 0) console.log(`[migrate] offline-alert backfill: ${n} device(s) marked as already-alerted`);
   }
 } catch { /* schema_migrations or column not ready yet; next boot retries */ }
+
+// One-time: seed the one-trial-per-screen ledger from the screens already on trialing or
+// lapsed-unpaid accounts (lib/trial-screens.js). Hosted only: a self-hosted server has no trials
+// to protect. Runs exactly once -> schema_migrations, not the array.
+try {
+  const ID = 'trial_screen_ledger_backfill_v1';
+  if (process.env.SELF_HOSTED !== 'true' && !db.prepare('SELECT 1 FROM schema_migrations WHERE id = ?').get(ID)) {
+    if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'trial_screen_ledger'").get()) {
+      throw new Error('trial_screen_ledger not created yet');   // retried next boot, never marked done
+    }
+    const n = require('../lib/trial-screens').backfillLedger(db);
+    db.prepare('INSERT OR IGNORE INTO schema_migrations (id) VALUES (?)').run(ID);
+    if (n > 0) console.log(`[migrate] trial-screen ledger: seeded ${n} screen(s) from trialing / lapsed-unpaid accounts`);
+  }
+} catch (e) { console.warn(`[migrate] trial-screen ledger backfill deferred: ${e && e.message}`); }
 
 // Content-only schedules invent a throwaway one-item "Scheduled: ..." playlist, but the insert
 // historically omitted is_auto_generated, so the Playlists page "Show auto-generated" toggle
@@ -5404,6 +5477,70 @@ migrationStep('#796 library folders for widgets, playlists and schedules', () =>
   if (!had) console.log('[migrate] library_folders + library_folder_items created (#796)');
 });
 
+migrationStep('now serving queues', () => {
+  /*
+   * "Now serving" queues (lib/queue/service.js, docs/now-serving-queue.md). One row per queue holds
+   * the whole live state: the local day it belongs to, how many numbers were handed out and which
+   * one is being served. `round` goes up on every restart (local midnight or a manual start of
+   * day), so a ticket from an earlier round can never be mistaken for one of today's.
+   *
+   * public_token opens the customer page; staff_token is the staff link's capability (compared in
+   * constant time, never logged, never shown to a read-only member). Both are 32 random bytes.
+   * Tickets keep a number and an optional browser-made random id (for "scan again, same number"),
+   * nothing about the person. queue_events is the staff log, trimmed to the last 20 per queue.
+   */
+  const had = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'queues'").get();
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS queues (
+      id            TEXT PRIMARY KEY,
+      workspace_id  TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+      name          TEXT NOT NULL,
+      timezone      TEXT NOT NULL DEFAULT 'UTC',
+      public_token  TEXT NOT NULL UNIQUE,
+      staff_token   TEXT,
+      day           TEXT NOT NULL,
+      round         INTEGER NOT NULL DEFAULT 1,
+      last_issued   INTEGER NOT NULL DEFAULT 0,
+      now_serving   INTEGER NOT NULL DEFAULT 0,
+      call_seq      INTEGER NOT NULL DEFAULT 0,
+      rev           INTEGER NOT NULL DEFAULT 1,
+      max_per_day   INTEGER NOT NULL DEFAULT 999,
+      sound_on      INTEGER NOT NULL DEFAULT 1,
+      created_by    TEXT,
+      created_at    INTEGER NOT NULL DEFAULT (strftime('%s','now')),
+      updated_at    INTEGER NOT NULL DEFAULT (strftime('%s','now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_queues_ws ON queues (workspace_id);
+    CREATE TABLE IF NOT EXISTS queue_tickets (
+      queue_id   TEXT NOT NULL REFERENCES queues(id) ON DELETE CASCADE,
+      round      INTEGER NOT NULL,
+      number     INTEGER NOT NULL,
+      client_id  TEXT,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (queue_id, round, number)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_queue_tickets_client ON queue_tickets (queue_id, round, client_id) WHERE client_id IS NOT NULL;
+    CREATE TABLE IF NOT EXISTS queue_events (
+      id        INTEGER PRIMARY KEY AUTOINCREMENT,
+      queue_id  TEXT NOT NULL REFERENCES queues(id) ON DELETE CASCADE,
+      at        INTEGER NOT NULL,
+      kind      TEXT NOT NULL,
+      number    INTEGER,
+      source    TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_queue_events_queue ON queue_events (queue_id, id);
+  `);
+  if (!had) console.log('[migrate] queues + queue_tickets + queue_events created (now serving)');
+});
+
+migrationStep('native video plane per display', () => {
+  // Android player: full-screen video on a SurfaceView (the display's hardware plane) instead of a
+  // TextureView in the UI layer, so a 4K clip reaches a 4K panel at 4K on boxes whose UI renders at
+  // 1080p (Chromecast with Google TV and most TV sticks). Opt-in: on the hardware plane a clip loses
+  // transitions, screenshots and rotation. See android/.../player/NativeVideoPlane.kt.
+  try { db.prepare('ALTER TABLE devices ADD COLUMN native_video INTEGER NOT NULL DEFAULT 0').run(); console.log('[migrate] devices.native_video added'); } catch (_) { /* present */ }
+});
+
 /*
  * #792: a content request can carry a WEBSITE instead of a file. It becomes a webpage widget (the
  * thing every player already renders for a URL), so the request points at a widget instead of a
@@ -5605,6 +5742,25 @@ if (_bootUpgraded) {
     db.prepare("INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES ('last_upgraded_at', strftime('%s','now'), strftime('%s','now'))").run();
   } catch (e) { console.warn(`[boot] could not record the upgrade time: ${e.message}`); }
 }
+
+/*
+ * A workspace administrator's activity list filters on the workspace (routes/activity.js); without
+ * this index it walks the whole log by time looking for a quiet workspace's fifty rows.
+ *
+ * Here, guarded on the column, and NOT in the migrations array: activity_log.workspace_id is added
+ * by the multi-tenancy phase, which runs after that array on a fresh install, so the statement
+ * failed there on first boot and printed a `[migrate] FAILED` line (it healed on the second).
+ */
+try {
+  if (db.prepare('PRAGMA table_info(activity_log)').all().some((c) => c.name === 'workspace_id')) {
+    db.exec('CREATE INDEX IF NOT EXISTS idx_activity_log_ws_time ON activity_log(workspace_id, created_at)');
+  }
+} catch (e) { console.error(`[migrate] could not create idx_activity_log_ws_time: ${e.message}`); }
+// Payment is moving from the person to the organization (lib/org-billing.js). Step 1: the
+// organization's copy of its owner's billing state is filled and kept in step by triggers. Nothing
+// reads it yet; `users` stays the source of truth. LAST, so every column it copies already exists.
+try { require('../lib/org-billing').install(db); }
+catch (e) { console.error(`[org-billing] mirror not installed: ${e.message}`); }
 
 // `playsMigrationTouched`: did THIS boot build a play_logs index or add a play_logs column?
 // Read once by services/heartbeat to arm the 2.0.1 player defer (lib/boot-defer.js). The loop

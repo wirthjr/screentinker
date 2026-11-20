@@ -5,7 +5,7 @@ import QtWebEngine
 // One media slot. A Surface owns two and alternates between them so the NEXT item loads behind the
 // current one and is only revealed once it can draw — never a black gap between items.
 //
-// item: {token, kind: image|video|web|html|youtube, source, html, baseUrl, fit, muted, loop, live,
+// item: {token, kind: image|video|audio|web|html|youtube, source, html, baseUrl, fit, muted, loop, live,
 //        volume}
 // Emits ready() when there is a frame to show, ended() when a video finishes, failed(msg) on error.
 Item {
@@ -27,6 +27,9 @@ Item {
     signal ytLength(real sec)
     // #649: a bundle page asked to be skipped: "<token> <reason>" (the engine checks the token).
     signal bundleSkip(string detail)
+    // The "Now serving" widget asked for its chime: "<token> <volume> <view url>" (engine.on_queue_chime
+    // checks the token, the URL and the screen's sound rules; logic/queue_chime.py).
+    signal queueChime(string detail)
     signal position(real posMs, real durMs)
     // A fisheye camera steered by touch (only when its item allows it): "drag dx dy aspect",
     // "pinch scale" or "reset" (player/engine.py on_fisheye_touch).
@@ -50,6 +53,7 @@ Item {
         if (!it) return
         if (it.kind === "image") loader.sourceComponent = imageComp
         else if (it.kind === "video") loader.sourceComponent = videoComp
+        else if (it.kind === "audio") loader.sourceComponent = audioComp
         else loader.sourceComponent = webComp
     }
     function unload() {
@@ -70,6 +74,7 @@ Item {
     function setLoop(b) { if (loader.item && loader.item.setLoop) loader.item.setLoop(b) }
     function runJs(js) { if (loader.item && loader.item.runJs) loader.item.runJs(js) }
     function setFisheye(u) { if (loader.item && loader.item.setFisheye) loader.item.setFisheye(u) }
+    function installChime() { if (loader.item && loader.item.installChime) loader.item.installChime() }
 
     Loader {
         id: loader
@@ -283,6 +288,90 @@ Item {
         }
     }
 
+    /*
+     * An uploaded audio file: the same MediaPlayer, mute and end/error handling as a clip, with no
+     * VideoOutput. ⚠️ Audio never paints a frame, so nothing here waits on the video sink: it is
+     * ready once it is PLAYING (else it would sit hidden behind the previous item until the 15 s
+     * fault timer). item.card (full screen and the trigger overlay) draws a dark "now playing" card;
+     * a zone passes card false and the slot is see-through, sound only.
+     */
+    Component {
+        id: audioComp
+        Item {
+            id: audioRoot
+            anchors.fill: parent
+            function seekTo(ms) { endSent = false; player.position = Math.max(0, ms) }
+            function setRate(r) { player.playbackRate = r }
+            function pauseMedia(p) { if (p) player.pause(); else { endSent = false; player.play() } }
+            function setLoop(b) { wantLoop = b }
+            property bool wantLoop: false
+            property bool endSent: false
+            // A wall zone joining mid-FREEZE: there is no frame to freeze on, so stay silent and still.
+            readonly property bool frozenEnd: !!(slot.item && slot.item.frozenEnd)
+
+            Rectangle {
+                objectName: "audioCard"
+                anchors.fill: parent
+                visible: !!(slot.item && slot.item.card)
+                color: "#111111"
+                Column {
+                    anchors.centerIn: parent
+                    width: parent.width * 0.8
+                    spacing: Math.min(parent.width, parent.height) * 0.03
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "\u266A"
+                        color: "#dddddd"
+                        opacity: 0.85
+                        font.pixelSize: Math.max(12, Math.min(audioRoot.width, audioRoot.height) * 0.14)
+                    }
+                    Text {
+                        objectName: "audioTitle"
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        elide: Text.ElideRight
+                        text: (slot.item && slot.item.title) ? slot.item.title : ""
+                        color: "#dddddd"
+                        font.weight: Font.DemiBold
+                        font.pixelSize: Math.max(10, Math.min(audioRoot.width, audioRoot.height) * 0.04)
+                    }
+                }
+            }
+            MediaPlayer {
+                id: player
+                source: slot.item ? slot.item.source : ""
+                loops: (slot.item && slot.item.loop) ? MediaPlayer.Infinite : 1
+                audioOutput: AudioOutput {
+                    volume: slot.volume
+                    muted: slot.forceMute || (slot.item ? !!slot.item.muted : false) || !slot.front
+                }
+                onPlaybackStateChanged: if (playbackState === MediaPlayer.PlayingState) slot.markReady()
+                onMediaStatusChanged: {
+                    if (mediaStatus === MediaPlayer.EndOfMedia && loops !== MediaPlayer.Infinite) {
+                        if (audioRoot.wantLoop) { player.position = 0; player.play() }
+                        else if (!audioRoot.endSent) { audioRoot.endSent = true; slot.ended() }
+                    }
+                    else if (mediaStatus === MediaPlayer.InvalidMedia) slot.failed("invalid media")
+                }
+                onErrorOccurred: function(error, errorString) { slot.failed(errorString || ("error " + error)) }
+                Component.onCompleted: {
+                    if (audioRoot.frozenEnd) slot.markReady()
+                    else play()
+                }
+            }
+            // Position for the sync engines and device:playback-state.
+            Timer {
+                interval: 250; repeat: true; running: player.playbackState === MediaPlayer.PlayingState
+                onTriggered: slot.position(player.position, player.duration)
+            }
+            // A decoder that wedges raises NO event (the #297 lesson): fault instead of holding.
+            Timer {
+                interval: 15000; running: !slot.isReady
+                onTriggered: if (!slot.isReady) slot.failed("audio did not start within 15s")
+            }
+        }
+    }
+
     Component {
         id: webComp
         WebEngineView {
@@ -297,6 +386,13 @@ Item {
             audioMuted: slot.forceMute || (slot.item ? !!slot.item.muted : false) || !slot.front
             property int attempts: 0
             function runJs(js) { runJavaScript(js) }
+            // The queue chime bridge (logic/queue_chime.bridge_script), only on THIS item's widget
+            // render page: never on a page the widget navigated to. Python checks the URL again.
+            function samePage(a, b) { return String(a).split(/[?#]/)[0].toLowerCase() === String(b).split(/[?#]/)[0].toLowerCase() }
+            function installChime() {
+                if (slot.item && slot.item.kind === "web" && slot.item.chimeJs && samePage(web.url, slot.item.source))
+                    runJavaScript(slot.item.chimeJs)
+            }
             function start() {
                 if (!slot.item) return
                 if (slot.item.html !== undefined && slot.item.html !== null && slot.item.html !== "")
@@ -329,6 +425,7 @@ Item {
             onLoadingChanged: function(req) {
                 if (req.status === WebEngineView.LoadSucceededStatus) {
                     attempts = 0
+                    installChime()                    // every load, a reload of the page too
                     if (slot.isReady) return          // a reload of a page already on screen
                     paintCap.restart()
                     runJavaScript(paintProbe)
@@ -348,6 +445,9 @@ Item {
             onJavaScriptConsoleMessage: function(level, message, lineNumber, sourceID) {
                 // #780: the paint probe above (any web kind).
                 if (message === "ST_PAINTED") { if (!slot.isReady) paintSettle.restart(); return }
+                // The "Now serving" widget's STQueueChime.chime(volume), with the view's own URL.
+                if (slot.item && slot.item.kind === "web" && slot.item.chimeJs && typeof message === "string"
+                        && message.indexOf("ST_QUEUE_CHIME ") === 0) { slot.queueChime(message.substring(15) + " " + web.url); return }
                 // #649: a bundle page (engine.item_dict, logic/bundle_skip.inject) asking to be skipped.
                 if (slot.item && slot.item.kind === "html" && typeof message === "string"
                         && message.indexOf("ST_BUNDLE_SKIP ") === 0) { slot.bundleSkip(message.substring(15)); return }

@@ -250,10 +250,12 @@ const ALLOWED = {
   'routes/widgets.js': 'browser',
   'lib/radar/widget.js': 'browser',   // the radar page's own fetch of RainViewer's frame index, run by the screen
   'lib/screen-share.js': 'inbound',
+  'lib/stream-out.js': 'inbound',        // the renderer's sound link: a WebSocket SERVER, loopback only, for its own renderer
   'lib/oidc.js': 'inbound',              // net.isIP only; its requests go through lib/ai-fetch guardedFetch
   'lib/forwarded-client-ip.js': 'inbound', // net.isIP only
   'lib/http-logging.js': 'inbound',        // net.isIP only
   'lib/view-access.js': 'inbound',         // net.isIP only
+  'lib/enrol-key.js': 'inbound',          // net.isIP only (GHSA-rvxj 2.2 cleartext warning host check)
   'lib/private-ai.js': 'inbound',          // net.isIP only; its requests go through lib/ai-fetch
   'lib/site-cache/node.js': 'feature',     // the cache BOX (its own process): pulls from the origin it is enrolled with
 };

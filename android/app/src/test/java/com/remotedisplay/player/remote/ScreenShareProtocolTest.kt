@@ -200,6 +200,22 @@ class ScreenShareProtocolTest {
         assertNull(ScreenShareProtocol.audioId(emptyList(), layout(null, "a")))
     }
 
+    /** #845: a trigger on screen silences every share; the layout still says who comes back. */
+    @Test fun nobodyIsHeardWhileSuppressed() {
+        val order = listOf("a", "b", "c")
+        assertNull(ScreenShareProtocol.audioId(order, layout(null, "a"), suppressed = true))
+        assertNull(ScreenShareProtocol.audioId(order, layout(null, null), suppressed = true))
+        assertEquals("a", ScreenShareProtocol.audioId(order, layout(null, "a"), suppressed = false))
+    }
+
+    @Test fun theCodeIsHiddenWhileSuppressed() {
+        val c = ScreenShareProtocol.parseCode(JSONObject().put("code", "K7QM-3XHP").put("url", "https://signage.example.com/share"))
+        org.junit.Assert.assertNotNull(c)
+        org.junit.Assert.assertTrue(ScreenShareProtocol.codeShown(c, suppressed = false))
+        org.junit.Assert.assertFalse(ScreenShareProtocol.codeShown(c, suppressed = true))
+        org.junit.Assert.assertFalse(ScreenShareProtocol.codeShown(null, suppressed = false))
+    }
+
     @Test fun parsesTheLayoutEvent() {
         val l = ScreenShareProtocol.parseLayout(JSONObject().put("spotlight", "s_1").put("audio", "s-2").put("count", 3))
         assertEquals(ScreenShareProtocol.Layout("s_1", "s-2", 3), l)
@@ -221,5 +237,16 @@ class ScreenShareProtocolTest {
         assertEquals(emptyList<String>(), ScreenShareProtocol.toReplace(listOf("a", "b", "c")))
         assertEquals(listOf("a"), ScreenShareProtocol.toReplace(listOf("a", "b", "c", "d")))
         assertEquals(listOf("a", "b"), ScreenShareProtocol.toReplace(listOf("a", "b", "c", "d", "e")))
+    }
+
+    // A presenter's sound plays as media (USAGE_MEDIA = 1), never as a voice call (2), which on
+    // Android TV sticks follows the call volume and routing and could leave a share silent.
+    @Test fun shareSoundPlaysAsMediaNotACall() {
+        assertEquals(1, ScreenShareProtocol.PLAYOUT_USAGE)
+        assertEquals(3, ScreenShareProtocol.PLAYOUT_CONTENT_TYPE)
+        val src = java.io.File("src/main/java/com/remotedisplay/player/remote/ScreenShareReceiver.kt").readText()
+        assertTrue("the receiver's audio module is built with those attributes",
+            Regex("""JavaAudioDeviceModule\.builder\(appContext\)\s*\.setAudioAttributes\(playout\)""").containsMatchIn(src))
+        assertTrue(src.contains(".setUsage(ScreenShareProtocol.PLAYOUT_USAGE)"))
     }
 }

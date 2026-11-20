@@ -46,6 +46,8 @@ class ZoneManager(
     /** How often zone videos are checked for a stall (PlaybackStall needs 10 s of no progress to call it). */
     private val HEALTH_TICK_MS = 2_000L
     private val handler = Handler(Looper.getMainLooper())
+    /** Whether the screen may make a sound at all (MediaPlayerManager.mayBeHeard). Set by MainActivity. */
+    var mayBeHeard: () -> Boolean = { true }
     private val zoneViews = mutableMapOf<String, View>()
     private val zoneExoPlayers = mutableMapOf<String, ExoPlayer>()
     // Proof-of-play: remember the item currently showing per zone so leaving it closes the play.
@@ -180,7 +182,7 @@ class ZoneManager(
             // removeAllViews() here would detach those and black the screen on switch-back.
             cancelAllRotations()
             cancelAllTransitions()
-            zoneViews.values.forEach { container.removeView(it) }
+            zoneViews.values.forEach { dropZoneView(it) }
             zoneViews.clear()
             zoneFaces.clear()
             zoneLastIdx.clear()
@@ -333,7 +335,7 @@ class ZoneManager(
             if (Hold.mode(remote) == Hold.Mode.FREEZE) {
                 zoneExoPlayers[zone.id]?.let { try { it.playWhenReady = false } catch (_: Throwable) {} }
             } else {
-                zoneViews.remove(zone.id)?.let { container.removeView(it) }
+                zoneViews.remove(zone.id)?.let { dropZoneView(it) }
                 zoneExoPlayers.remove(zone.id)?.release()
                 zoneLiveInputs.remove(zone.id)?.release()
                 zoneFaces[zone.id] = ZoneFace.NONE
@@ -357,6 +359,7 @@ class ZoneManager(
      */
     private fun mountZoneItem(zone: Zone, assignments: List<JSONObject>, activeIdx: Int, params: FrameLayout.LayoutParams, gen: Int, preDecoded: Bitmap?, txStartedAt: Long = 0L) {
         val oldView = zoneViews.remove(zone.id)
+        oldView?.let { dropZoneView(it) }
         forgetZoneHealth(zone.id)
         zoneExoPlayers.remove(zone.id)?.release()
         zoneLiveInputs.remove(zone.id)?.release()
@@ -431,7 +434,6 @@ class ZoneManager(
                     "&rev=" + wRev +
                     com.remotedisplay.player.util.WidgetUrls.transparentParam(a.optInt("transparent_bg", 0) == 1) +
                     com.remotedisplay.player.util.WidgetUrls.panelFragment(a.optString("widget_panel", ""))
-
                 if (oldView != null) {
                     var removed = false
                     val removeOld: () -> Unit = {
@@ -451,6 +453,11 @@ class ZoneManager(
                     handler.postDelayed({ removeOld() }, 3000L)
                 }
 
+                // The "Now serving" chime (QueueChimeBridge): honoured only while this zone item is
+                // still the one mounted, is not muted, and the screen may be heard.
+                webView.addJavascriptInterface(QueueChimeBridge("zone '${zone.name}'", {
+                    zoneGeneration[zone.id] == gen && !isMuted && mayBeHeard()
+                }), QueueChime.BRIDGE)
                 webView.loadUrl(wUrl)
                 webView.layoutParams = params
                 addZoneView(zone, webView)
@@ -512,8 +519,10 @@ class ZoneManager(
                     armLiveDwell(zone, assignments, activeIdx, a, advance)
                 }
             }
-            // Video
-            mimeType.startsWith("video/") -> {
+            // Video, and an uploaded audio file (MediaKind): the same player, mute, error skip and
+            // advance on end. Audio has no picture, so its zone shows nothing (see below).
+            MediaKind.playsAsClip(mimeType) -> {
+                val isAudio = MediaKind.isAudio(mimeType)
                 val src = if (!remoteUrl.isNullOrEmpty()) remoteUrl
                           else if (contentId != null) renderCache?.getCachedFile(contentId)?.let { Uri.fromFile(it).toString() }
                                ?: "$renderServerUrl/uploads/content/$filepath"
@@ -580,11 +589,16 @@ class ZoneManager(
                     gl.onSurfaceReady = { surf -> if (surf != null && zoneExoPlayers[zone.id] === exoPlayer) exoPlayer.setVideoSurface(surf) }
                     addZoneView(zone, gl); zoneExoPlayers[zone.id] = exoPlayer
                     zoneFisheye[zone.id] = gl to fisheye
+                } else if (isAudio) {
+                    // No picture: an empty, transparent view holds the zone's place (a PlayerView
+                    // would paint its black shutter over whatever is beneath). Face NONE, so a
+                    // transition out of it cuts instead of capturing a surface that never drew.
+                    addZoneView(zone, View(context).apply { layoutParams = params }); zoneExoPlayers[zone.id] = exoPlayer
                 } else {
                     playerView.player = exoPlayer
                     addZoneView(zone, playerView); zoneExoPlayers[zone.id] = exoPlayer
                 }
-                zoneFaces[zone.id] = ZoneFace.VIDEO
+                zoneFaces[zone.id] = if (isAudio) ZoneFace.NONE else ZoneFace.VIDEO
                 watchZoneVideo(zone, exoPlayer, gen, multi, advance) { p -> setSource(p); p.prepare(); p.playWhenReady = true }
                 // DWELL for a live stream in a rotating zone: it never fires STATE_ENDED, so advance on
                 // the dwell timer (duration_sec > 0). A dwell-0 stream stays until it is no longer the
@@ -1043,7 +1057,7 @@ class ZoneManager(
         zoneGeneration[zoneId] = (zoneGeneration[zoneId] ?: 0) + 1   // stale callbacks are ignored
         cancelZoneRotation(zoneId)
         cancelZoneTransition(zoneId)
-        zoneViews.remove(zoneId)?.let { container.removeView(it) }
+        zoneViews.remove(zoneId)?.let { dropZoneView(it) }
         forgetZoneHealth(zoneId)
         zoneExoPlayers.remove(zoneId)?.release()
         zoneLiveInputs.remove(zoneId)?.release()
@@ -1075,6 +1089,16 @@ class ZoneManager(
      * input, whose surface punches a hole through whatever is drawn beneath it: re-rendered on top,
      * it would erase the logo it was meant to carry.
      */
+    /*
+     * Take a zone's view off the screen. A WebView is also stopped, blanked and destroyed
+     * (WebViewSupport.release, as WallZoneRenderer/PipOverlay do): removeView alone left every
+     * replaced widget/bundle/YouTube zone's renderer, timers and audio alive until the process died.
+     */
+    private fun dropZoneView(view: View) {
+        try { container.removeView(view) } catch (_: Throwable) {}
+        if (view is WebView) com.remotedisplay.player.util.WebViewSupport.release(view)
+    }
+
     private fun addZoneView(zone: Zone, view: View) {
         // A transition overlay for this zone stays ON TOP of the view mounted under it until it is
         // removed (it is holding the wipe's last frame while the new view gets its first one).
@@ -1130,7 +1154,7 @@ class ZoneManager(
         // Remove ONLY the views we added for zones; the activity's static views live
         // in this same container and must NOT be removed (else single-zone/fullscreen
         // playback, which reuses them, renders black).
-        zoneViews.values.forEach { container.removeView(it) }
+        zoneViews.values.forEach { dropZoneView(it) }
         zoneViews.clear()
         zoneItemSigs.clear()
         zones = listOf()

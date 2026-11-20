@@ -133,6 +133,12 @@ try {
 } catch (e) {
   console.warn('[live-camera-hub] WS hub not attached:', e && e.message);
 }
+// Stream outputs: the sound link between this server and its own renderer (lib/stream-out.js). Loopback only.
+try {
+  require('./lib/stream-out').attachAudio(server);
+} catch (e) {
+  console.warn('[stream-out] sound link not attached:', e && e.message);
+}
 
 // Middleware
 const helmet = require('helmet');
@@ -213,7 +219,7 @@ app.use(helmet({
 app.use((req, res, next) => {
   const exempt = () => { res.removeHeader('Content-Security-Policy'); return next(); };
   if (req.path === '/' || req.path === '/landing.html') return exempt();
-  if (req.path.startsWith('/player') || req.path.startsWith('/view/') || req.path.startsWith('/listen/')) {
+  if (req.path.startsWith('/player') || req.path.startsWith('/view/') || req.path.startsWith('/listen/') || req.path.startsWith('/stream-render/')) {
     res.removeHeader('Content-Security-Policy');
     // Ensure YouTube embed & CDN (googlevideo.com) receive valid referer origin and postMessage channels
     res.setHeader('Referrer-Policy', 'origin');
@@ -749,7 +755,33 @@ app.use('/.well-known/acme-challenge', express.static(path.join(config.frontendD
 // .bin, vendored esp-web-tools) are served by express.static as ordinary files. CSP was already
 // relaxed for this path by the exempt middleware above.
 app.get(['/flash', '/flash/'], (req, res) => {
+  // The page refers to its module and manifests RELATIVELY, so it only works at a URL ending in a
+  // slash: at /flash the browser asks for /vendor/... and the install button never loads.
+  if (req.path === '/flash') return res.redirect(301, '/flash/' + (req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : ''));
   res.sendFile(path.join(config.frontendDir, 'flash', 'index.html'));
+});
+// Pages with no icon link of their own (the web player, /download, /flash, error pages) make the
+// browser ask for this; it was a 404 and a console error on every load. Same image the dashboard uses.
+app.get('/favicon.ico', (req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=2592000');
+  res.type('image/png').sendFile(path.join(config.frontendDir, 'assets', 'icon-192.png'), (err) => {
+    if (err && !res.headersSent) res.status(404).type('text/plain').send('not found');
+  });
+});
+// Broadcast graphics for the vision mixer (lib/mixer-gfx.js): lower thirds, crawls, bugs, title
+// cards. A player keys one over the screen as a web overlay, and a player has no session, so
+// these are public; they render only the escaped text they are handed and carry a policy with no
+// script at all. Frameable from any player (some are not same-origin with this server).
+app.get('/gfx/:kind', (req, res) => {
+  // The mixer's, so self-hosted only like the mixer (routes/mixer.js).
+  if (!config.selfHosted) return res.status(404).type('text/plain').send('not found');
+  const gfx = require('./lib/mixer-gfx');
+  const html = gfx.page(req.params.kind, req.query || {});
+  if (!html) return res.status(404).type('text/plain').send('not found');
+  res.removeHeader('X-Frame-Options');
+  res.setHeader('Content-Security-Policy', gfx.CSP);
+  res.setHeader('Cache-Control', 'no-store');
+  res.type('html').send(html);
 });
 // Serve frontend static files
 // JS/CSS/HTML: no-cache (always revalidate, uses ETag/304)
@@ -1249,6 +1281,15 @@ if (config.triggerIngress) {
   // The same four shapes the player's door accepts (docs/triggers-design.md §11) — a control system
   // should not have to know which kind of box is behind the address.
   app.post('/api/trigger', express.text({ type: '*/*', limit: '2kb' }), (req, res) => handleIngress(req, res, 'http'));
+  /*
+   * ⚠️ GET CARRIES THE SECRET AND TOKEN IN THE QUERY STRING, on purpose (GHSA-rvxj 8.2): Extron
+   * Global Scripter and AMX NetLinx can build a URL but cannot set a header or open a socket. Do not
+   * remove it. What keeps the credential out of THIS server's logs: the access logger records only
+   * the route template, never the URL (lib/http-logging.js), the API error handler strips the query
+   * (lib/api-errors.js), and handleIngress logs nothing about the request. A reverse proxy in front
+   * logs whatever it is configured to — docs/triggers-design.md tells operators to drop the query.
+   * Pinned by test/trigger-get-not-logged.test.js.
+   */
   app.get('/api/trigger', (req, res) => handleIngress(req, res, 'http'));
 
   /*
@@ -1381,7 +1422,13 @@ app.get('/scripts/:name', (req, res) => {
   // Default to text/plain: a .sh or .bat is meant to be read in a browser before it is run, which
   // is the whole reason someone clicks one of these links rather than piping it to a shell.
   res.setHeader('Content-Type', SCRIPT_TYPES[ext] || 'text/plain; charset=utf-8');
-  res.sendFile(path.join(__dirname, '..', 'scripts', req.params.name));
+  // The deployment-supplied archives are absent on most instances. Without the callback an absent
+  // one went down the framework's error path, which prints the whole ENOENT object to the log for
+  // every request, from anyone (a provisioning player retries).
+  res.sendFile(path.join(__dirname, '..', 'scripts', req.params.name), (err) => {
+    if (!err || res.headersSent) return;
+    res.status(404).type('text/plain').send('not found');
+  });
 });
 
 // Serve socket.io client
@@ -1415,7 +1462,8 @@ const { canonicalLimitPath } = require('./lib/limit-paths');
  * unchanged. Every 429 now carries Retry-After, so a client in a loop knows how long to back off
  * instead of guessing — which, for an agent, means retrying immediately.
  */
-function rateLimit(windowMs, maxRequests, onReject) {
+// keyFn (optional) replaces the client IP as the bucket owner, e.g. one bucket per API token (#827).
+function rateLimit(windowMs, maxRequests, onReject, keyFn) {
   return (req, res, next) => {
     // #100: key on the FULL path, not req.path. These limiters are mounted via
     // app.use('/api/auth/login', ...) etc., and Express strips the mount path, so
@@ -1433,7 +1481,7 @@ function rateLimit(windowMs, maxRequests, onReject) {
      */
     const rawPath = (req.originalUrl || req.url || req.path).split('?')[0];
     const normalisedPath = canonicalLimitPath(rawPath);
-    const key = getClientIp(req) + normalisedPath;
+    const key = (keyFn ? keyFn(req) : getClientIp(req)) + normalisedPath;
     const now = Date.now();
     const windowStart = now - windowMs;
     let hits = rateLimits.get(key) || [];
@@ -1586,6 +1634,8 @@ app.use('/api/public/requests', rateLimit(60000, 1500), require('./routes/reques
 // token is folded out of the key), and a venue puts every visitor's phone behind one Wi-Fi NAT: at
 // the old shared 240/min, ~16 audio-guide phones at a 4s poll exhausted it for the whole venue.
 // 2400/min covers ~160 phones; the lite poll it serves is a token check plus a cached lookup.
+// Stream outputs (routes/stream-out.js): the page this server's own renderer opens, and its feed.
+app.use(require('./routes/stream-out').renderer({ sendPlayer }));
 app.get('/api/view/:kind/:key/payload', rateLimit(60000, 2400));
 app.get(['/view/:key', '/view/screen/:id', '/listen/:key', '/listen/screen/:id'], rateLimit(60000, 240));
 app.get(['/view/:key', '/view/screen/:id', '/api/view/:kind/:key/payload', '/listen/:key', '/listen/screen/:id'], require('./routes/view')({ sendPlayer }));
@@ -1605,6 +1655,24 @@ app.use('/api/hooks/in', rateLimit(60000, 240), require('./routes/hooks-in'));
  * purpose — every panel in a building polls from one NAT address.
  */
 app.use('/api/room-panel', rateLimit(60000, 1200), require('./routes/room-panel'));
+/*
+ * "Now serving" queues (lib/queue/service.js, docs/now-serving-queue.md): the customer page a QR code
+ * opens (/queue/<public token>), the staff page (/queue-staff, its key in the URL FRAGMENT so it never
+ * reaches this server's logs) and the API both poll. No session by design. The pages are static and
+ * run under the dashboard CSP; the per-IP limit on the API is generous because a venue's customers
+ * share one Wi-Fi address, and the router adds tighter ones per action (20 new tickets a minute).
+ */
+{
+  const queuePage = (file) => (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.set('Referrer-Policy', 'no-referrer');
+    res.set('X-Robots-Tag', 'noindex, nofollow');
+    res.sendFile(path.join(config.frontendDir, file));
+  };
+  app.get('/queue/:token', rateLimit(60000, 240), queuePage('queue.html'));
+  app.get(['/queue-staff', '/queue-staff/'], rateLimit(60000, 240), queuePage('queue-staff.html'));
+  app.use('/api/public/queue', rateLimit(60000, 2400), require('./routes/queue-public'));
+}
 /*
  * 3.0 site cache: the door a site's cache BOX uses (manifest, bytes, status) — routes/site-cache-node.js.
  * Its own token, no session, so it is outside the router loops. 1200/min per IP: a box pre-warming a
@@ -1650,6 +1718,8 @@ app.use('/api/auth', require('./routes/auth'));
 app.use('/api/organizations', rateLimit(60000, 60), require('./routes/org-sso'));
 // 3.0: Settings > User provisioning (SCIM). Same mount, same org-admin gate, same limiter (above).
 app.use('/api/organizations', require('./routes/org-scim'));
+// Handing an organization to another person in it (routes/org-ownership.js).
+app.use('/api/organizations', rateLimit(60000, 30), require('./routes/org-ownership'));
 /*
  * 3.0: SCIM 2.0 provisioning for an organization's identity provider (docs/scim.md). Bearer-token
  * only, no cookies, so there is no CSRF surface. The per-IP limit here is a coarse ceiling: Okta and
@@ -1663,7 +1733,27 @@ app.use('/scim/v2', rateLimit(60000, 3000), require('./routes/scim'));
 // POST /api/provision (routes/provisioning.js) is a second pairing endpoint that
 // was unthrottled, letting an authed user brute-force pairing codes. /api/provision
 // matches both /api/provision and /api/provision/pair.
-app.use('/api/provision', rateLimit(60000, 5));
+app.use('/api/provision', provisionLimiter());
+/*
+ * #827: an API token may pair a screen (POST /api/provision/pair only; the bare POST /api/provision
+ * router stays JWT-only). A token request skips the 5/min PER-IP budget, which an installer pairing a
+ * batch from one site network or NAT address would share with everyone else there, and gets 5/min PER
+ * TOKEN instead, counted after the token authenticates (pairTokenLimit, on the route). Requests that
+ * only carry a token-shaped header still meet a per-IP ceiling, so the token lookup is never unbounded.
+ * Failed codes from a token lock out its OWNER, not the token: minting more tokens buys no more guesses.
+ */
+// A token-bearing POST /api/provision/pair. Matched relative to the /api/provision mount, the way
+// Express routes it (case-insensitive, trailing slash ignored), so no spelling slips past either side.
+function isTokenPairRequest(req) {
+  const auth = req.headers.authorization || '';
+  return req.method === 'POST' && auth.startsWith('Bearer st_')
+    && (req.path || '').toLowerCase().replace(/\/+$/, '') === '/pair';
+}
+function provisionLimiter() {
+  const perIp = rateLimit(60000, 5);
+  const tokenFront = rateLimit(60000, 120, null, (req) => 'st-front:' + getClientIp(req));
+  return (req, res, next) => (isTokenPairRequest(req) ? tokenFront(req, res, next) : perIp(req, res, next));
+}
 // Rate limit expensive operations
 app.use('/api/status/export', rateLimit(60000, 5)); // 5 exports per minute
 app.use('/api/status/import', rateLimit(60000, 3)); // 3 imports per minute
@@ -1753,13 +1843,18 @@ app.get('/api/branding', (req, res) => {
 app.use('/api/stripe', stripeRouter);
 
 
-// Screenshot route (before protected routes - needs custom auth for img tags)
+// Screenshot route (before protected routes; its own session check).
+//
+// ⚠️ GHSA-rvxj (D): AUTHORIZATION HEADER ONLY. It used to accept `?token=<session JWT>` so a plain
+// <img src> could load it, which wrote a 7-day full session into reverse-proxy access logs, browser
+// history and every copied image link. The dashboard now loads it with a Bearer fetch into a blob
+// URL (frontend/js/utils.js hydrateAuthImages), and nothing else ever used the query form — players,
+// mesh children and native apps don't call this route. Do not bring the query parameter back.
 const { resolveSessionUser } = require('./middleware/auth');
 app.get('/api/devices/:id/screenshot', (req, res) => {
   let user = null;
   const authHeader = req.headers.authorization;
-  const tokenParam = req.query.token;
-  const token = authHeader?.startsWith('Bearer ') ? authHeader.split(' ')[1] : tokenParam;
+  const token = authHeader?.startsWith('Bearer ') ? authHeader.split(' ')[1] : null;
   if (!token) return res.status(401).json({ error: 'Authentication required' });
   // resolveSessionUser is the same resolver requireAuth uses, so this route inherits the
   // pre-TOTP refusal, the live-user check and the forced-password-change gate.
@@ -1815,6 +1910,10 @@ function requesterCanAccessContent(req, content) {
   try {
     const m = (req.headers.authorization || '').match(/^Bearer (.+)$/);
     if (!m) return false;
+    // An API token bound to this content's workspace (documented for scope `read`). It was
+    // handed to the session resolver below, which refused it, so an integration could not read
+    // back a file it had just uploaded until the item was put in a playlist.
+    if (m[1].startsWith('st_')) return require('./middleware/apiToken').tokenReadsWorkspace(m[1].trim(), content.workspace_id);
     // Same resolver as requireAuth: a pre-TOTP token, a deleted user or an outstanding
     // forced password change all throw here and fall through to false.
     const session = resolveSessionUser(m[1]);
@@ -2201,6 +2300,7 @@ const { PUBLIC_ROUTERS, JWT_ONLY_ROUTERS, AGENCY_ROUTERS } = require('./config/a
 // BEFORE their parent router mount so the _skipAuth bypass / the limiter fire first.
 app.get('/api/widgets/:id/render', (req, res, next) => { req._skipAuth = true; next(); });
 app.get('/api/widgets/:id/data.json', (req, res, next) => { req._skipAuth = true; next(); });
+app.get('/api/widgets/:id/queue.json', (req, res, next) => { req._skipAuth = true; next(); }); // "Now serving" widget poll (lib/queue/widget.js)
 app.post('/api/widgets/:id/telemetry', (req, res, next) => { req._skipAuth = true; next(); }); // diag widget reports frame stats (null-origin iframe)
 app.get('/api/widgets/:id/telemetry', (req, res, next) => { req._skipAuth = true; next(); });
 app.get('/api/widgets/preview-session/:id', (req, res, next) => { req._skipAuth = true; next(); });
@@ -2337,8 +2437,13 @@ for (const r of PUBLIC_ROUTERS) {
 for (const r of JWT_ONLY_ROUTERS) {
   // tenancy routers act on the caller's active workspace; the rest (workspaces, admin)
   // target a workspace by URL/body param and are gated per-handler (canAdminWorkspace).
-  if (r.tenancy) app.use(r.path, requireAuth, resolveTenancy, require(r.mod));
-  else app.use(r.path, requireAuth, require(r.mod));
+  // #827: the provisioning router stays JWT-only, but a token's POST /pair passes through its mount to
+  // the app-level pair route below (bearerAuth + requireScope('full')). Nothing else is let through.
+  const gate = r.path === '/api/provision'
+    ? (mw) => (req, res, next) => (isTokenPairRequest(req) ? next() : mw(req, res, next))
+    : (mw) => mw;
+  if (r.tenancy) app.use(r.path, gate(requireAuth), gate(resolveTenancy), gate(require(r.mod)));
+  else app.use(r.path, gate(requireAuth), gate(require(r.mod)));
 }
 for (const r of AGENCY_ROUTERS) {
   // #73: capability-restricted token surface. bearerAuth + resolveTenancy + agencyGate
@@ -3171,6 +3276,8 @@ ghcrCheck.startPolling(config.ghcrCheckIntervalHours, VERSION);
 // Graceful shutdown: stop the checkpointer worker (closes its own DB handle) + flush + close.
 let _shuttingDown = false;
 function gracefulShutdown(sig) {
+  // Running stream outputs own an ffmpeg and a browser each: take them down with the server.
+  try { require('./lib/stream-out').stopAll().catch(() => {}); } catch (_) { /* never loaded */ }
   if (_shuttingDown) return; _shuttingDown = true;
   console.log(`[shutdown] ${sig} — stopping WAL checkpointer + closing DB`);
   Promise.resolve(stopWalCheckpointer()).catch(() => { }).finally(() => {
@@ -3207,9 +3314,18 @@ const DEVICE_ADMIN_COMPONENT = 'com.remotedisplay.player/.admin.STDeviceAdminRec
 // only when the APK is absent/unparseable. Env override wins over the baked-in default.
 const DEVICE_ADMIN_SIGNATURE_CHECKSUM =
   process.env.DEVICE_ADMIN_SIGNATURE_CHECKSUM || 's9ZOWAvn3qFYJxaaR0j41ZttQK1r6_XgaTMcB7rIqqI';
-app.get('/api/provision/device-owner-qr', requireAuth, async (req, res) => {
+/*
+ * GHSA-rvxj 10.1: ⚠️ the origin baked into this QR is the server a factory-fresh panel will enrol
+ * against and download its device-owner APK from, so it is built like an emailed link
+ * (lib/public-origin.js): APP_URL, else only a PUBLIC_HOSTS / loopback Host (or, self-hosted, the
+ * LAN address it was reached on — the same residual risk publicOrigin documents). The raw Host
+ * header it used to trust let a request with a forged Host get a QR that enrols panels elsewhere.
+ * And it needs write access to the workspace: the dashboard offers it from Add Display, which is
+ * an editor action (canWrite), so editors keep it; viewers, who cannot add a display, do not.
+ */
+app.get('/api/provision/device-owner-qr', requireAuth, require('./lib/permissions').requireWorkspaceWrite, async (req, res) => {
   try {
-    const base = trimTrailing(process.env.APP_URL || `${req.protocol}://${req.get('host')}`, '/');
+    const base = trimTrailing(require('./lib/public-origin').publicOrigin(req), '/');
     const apkUrl = `${base}/download/apk`;
     // Derive the signature checksum from the APK the device will actually download, so it can
     // never drift from the served build. Fall back to the configured constant if the APK isn't
@@ -3266,7 +3382,27 @@ const pairLockout = require('./lib/pair-lockout');
  *
  * Same guards as pairing: authenticated, tenanted, and counted against the plan's device limit.
  */
-app.post('/api/devices/web-player', requireAuth, resolveTenancy, checkDeviceLimit, (req, res) => {
+/*
+ * #827: both creation routes take an API token as well as a session. bearerAuth binds a token to its
+ * workspace (resolveTenancy reads the bound one, never a header), requireScope('full') matches
+ * enrol-key, and agency / billing tokens are off that ladder so they are refused. Platform powers are
+ * stripped for tokens as everywhere else. Each token-made display is audited with the token's name.
+ */
+const { requireScope: requireTokenScope } = require('./middleware/apiToken');
+const pairTokenLimit = (() => {
+  const limit = rateLimit(60000, 5, null, (req) => 'st-token:' + req.apiToken.id);
+  return (req, res, next) => (req.viaToken ? limit(req, res, next) : next());
+})();
+function auditTokenCreate(req, action, deviceId, deviceName) {
+  if (!req.viaToken || !req.apiToken) return;
+  try {
+    require('./services/activity').logActivity(req.user.id, action,
+      `"${deviceName}" via API token ${req.apiToken.prefix}… ("${req.apiToken.name}")`,
+      deviceId, getClientIp(req), req.workspaceId || null);
+  } catch (e) { console.warn(`[audit] ${action} for ${deviceId}: ${e && e.message}`); }
+}
+
+app.post('/api/devices/web-player', bearerAuth, resolveTenancy, requireTokenScope('full'), checkDeviceLimit, (req, res) => {
   // ⚠️ A read-only member must not create displays (and mint their enrolment keys) in the
   // workspace. Required inline: only this handler is touched, not the module-scope import.
   if (require('./lib/tenancy').denyReadOnly(req, res)) return;
@@ -3294,7 +3430,8 @@ app.post('/api/devices/web-player', requireAuth, resolveTenancy, checkDeviceLimi
     .run(id, deviceName, req.user.id, req.workspaceId, crypto.randomBytes(32).toString('hex'), sixDigitCode());
 
   const key = enrolKey.setEnrolKey(db, id);
-  console.log(`[enrol] created web-player display ${id} with an enrolment key (user ${req.user.id})`);
+  console.log(`[enrol] created web-player display ${id} with an enrolment key (user ${req.user.id}${req.viaToken ? ', API token ' + req.apiToken.prefix : ''})`);
+  auditTokenCreate(req, 'web_player_created_via_token', id, deviceName);
 
   const created = db.prepare('SELECT * FROM devices WHERE id = ?').get(id);
   /*
@@ -3320,16 +3457,19 @@ app.post('/api/devices/web-player', requireAuth, resolveTenancy, checkDeviceLimi
     device: created,
     enrol_key: key,
     player_url: enrolKey.playerUrl(`${req.protocol}://${req.get('host')}`, key),
+    // GHSA-rvxj 2.2: said, not refused — LAN installs over HTTP are supported.
+    ...(enrolKey.cleartextWarning(req) ? { warning: enrolKey.cleartextWarning(req) } : {}),
   });
 });
 
-app.post('/api/provision/pair', requireAuth, resolveTenancy, checkDeviceLimit, (req, res) => {
+app.post('/api/provision/pair', bearerAuth, resolveTenancy, requireTokenScope('full'), pairTokenLimit, checkDeviceLimit, (req, res) => {
   // ⚠️ A read-only member must not claim screens into the workspace. Checked before the lockout
   // bookkeeping so a viewer's attempts neither pair nor burn the IP's guess budget.
   if (require('./lib/tenancy').denyReadOnly(req, res)) return;
   // #87: lock out an IP after repeated failed pairing-code guesses (brute-force defense
   // beyond the 5/min rate-limit on /api/provision).
-  const ip = getClientIp(req);
+  // #827: a token's failures count against its OWNER (every token they hold), not the IP it calls from.
+  const ip = req.viaToken ? 'st-owner:' + req.user.id : getClientIp(req);
   if (pairLockout.isLocked(ip)) {
     return res.status(429).json({ error: 'Too many failed pairing attempts. Try again in a few minutes.' });
   }
@@ -3373,7 +3513,36 @@ app.post('/api/provision/pair', requireAuth, resolveTenancy, checkDeviceLimit, (
   if (pairLockout.isCodeExpired(lastSeen)) {
     return res.status(410).json({ error: pairLockout.CODE_EXPIRED_MESSAGE });
   }
-  pairLockout.reset(ip); // a valid claim forgives prior failed attempts from this IP
+  pairLockout.noteSuccess(ip); // forgives one earlier typo, never the whole count (lib/pair-lockout.js)
+
+  // One free trial per screen (lib/trial-screens.js): a trialing account claiming the third screen
+  // that another, unpaid trial already used is refused. Hosted only; paying / Free accounts never.
+  // Only the DECISION is inside the try: a fault there skips the check (never blocks a pairing),
+  // but a refusal, once decided, is always returned.
+  let claimPlan = null;
+  let refused = null;
+  const sub = require('./middleware/subscription');
+  if (!config.selfHosted) {
+    try {
+      claimPlan = sub.getUserPlan(req.user.id);
+      const verdict = require('./lib/trial-screens').checkTrialScreen(db,
+        { userId: req.user.id, workspaceId: req.workspaceId || null, deviceId: device.id, plan: claimPlan });
+      if (!verdict.allowed) refused = verdict;
+    } catch (e) { console.warn(`[trial-screens] check skipped for ${device.id}: ${e && e.message}`); }
+  }
+  if (refused) {
+    sub.noteLimitHit(req, 'TRIAL_SCREEN_USED', { reused: refused.reused });
+    console.warn(`[trial-screens] refused pair of ${device.id} by ${req.user.id}: screen used by an earlier unpaid trial (${refused.priorUserId}, ${refused.reused} re-used)`);
+    let suggested = null;
+    try { suggested = sub.suggestPlan(null, { devices: sub.getUserDeviceCount(req.user.id) + 1 }); } catch { /* the prompt falls back to the plans page */ }
+    return res.status(403).json({
+      error: 'This screen has already been used with a free trial on another account. Choose a plan to add it.',
+      code: 'TRIAL_SCREEN_USED',
+      plan: claimPlan && claimPlan.plan_name,
+      // Any plan with room, the trial's own plan included: buying it is exactly the way out.
+      suggested_plan: suggested,
+    });
+  }
 
   const deviceName = name || 'Display ' + (db.prepare('SELECT COUNT(*) as count FROM devices WHERE user_id = ?').get(req.user.id).count + 1);
   // Generate a random 6-digit PIN for the hidden settings menu — each device gets a
@@ -3398,6 +3567,11 @@ app.post('/api/provision/pair', requireAuth, resolveTenancy, checkDeviceLimit, (
   // Link fingerprint to user
   db.prepare("UPDATE device_fingerprints SET user_id = ?, device_id = ? WHERE device_id = ?")
     .run(req.user.id, device.id, device.id);
+  // One free trial per screen: a screen paired during a trial is now burned for other accounts.
+  if (claimPlan) {
+    try { require('./lib/trial-screens').recordTrialScreen(db, { userId: req.user.id, workspaceId: req.workspaceId, deviceId: device.id, plan: claimPlan }); }
+    catch (e) { console.warn(`[trial-screens] record failed for ${device.id}: ${e && e.message}`); }
+  }
 
   // #150 settings restore — ⚠️ AUDIT F07: runs HERE, after workspace_id is set, not at
   // provisioning time where the row had no workspace and the guard was a no-op. applyToDevice
@@ -3444,10 +3618,16 @@ app.post('/api/provision/pair', requireAuth, resolveTenancy, checkDeviceLimit, (
   } catch (e) { console.warn(`[pair] time zone fallback failed for ${device.id}: ${e.message}`); }
 
   const updated = db.prepare('SELECT * FROM devices WHERE id = ?').get(device.id);
+  auditTokenCreate(req, 'device_paired_via_token', device.id, updated.name || pairedName);
+  // The broadcast reaches every dashboard in the workspace, read-only members included, so it gets
+  // the list-sanitised copy (as the web-player route above does). The caller's own response keeps
+  // the PIN: the person pairing has to be able to write it on the panel.
+  const updatedForBroadcast = require('./lib/device-sanitize').stripDeviceSecretsForList({ ...updated });
   require('./lib/device-sanitize').stripDeviceSecrets(updated); // never leak device_token to clients
+  require('./lib/device-sanitize').stripSecretsForTokens(updated, req.viaToken);
   // Phase 2.3: scope to the workspace the device was just claimed into.
   const { workspaceRoom, emitToWorkspace } = require('./lib/socket-rooms');
-  emitToWorkspace(dashboardNs, workspaceRoom(updated.workspace_id), 'dashboard:device-added', updated);
+  emitToWorkspace(dashboardNs, workspaceRoom(updated.workspace_id), 'dashboard:device-added', updatedForBroadcast);
   // 3.0 funnel (hosted only, once per account; lib/conversion-events.js).
   require('./lib/conversion-events').record(db, { userId: req.user.id, workspaceId: updated.workspace_id || null, event: 'first_pair', meta: { via: 'code' } });
 
@@ -3543,7 +3723,7 @@ app.get('/download/apk', (req, res) => {
   // the channel the same way, and both fall back to stable identically.
   const apk = apkCache.forChannel(req.query.channel === 'beta' ? 'beta' : 'stable', apkCache.get().version || VERSION);
   if (!apk.exists) {
-    return res.status(404).send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>APK Not Available</title><style>body{font-family:-apple-system,system-ui,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;background:#0f172a;color:#e2e8f0}div{text-align:center;max-width:480px;padding:32px 24px}h1{color:#f87171;font-size:22px;margin:0 0 8px}p{line-height:1.6;color:#94a3b8;font-size:14px;margin:0 0 20px}code{background:#1e293b;padding:2px 6px;border-radius:4px;font-size:13px}a{color:#3b82f6;text-decoration:none}a:hover{text-decoration:underline}.btn{display:inline-block;background:#2563eb;color:#fff;padding:10px 20px;border-radius:6px;font-size:14px;font-weight:500;text-decoration:none;margin-bottom:24px}.btn:hover{background:#1d4ed8;text-decoration:none}.muted{font-size:12px;color:#64748b}</style></head><body><div><h1>APK Not Available</h1><p>The Android APK has not been compiled yet.</p><a class="btn" href="https://github.com/screentinker/screentinker/releases/latest" target="_blank" rel="noopener">&#128230; Download from GitHub Releases</a><p class="muted">Self-hosting? Mount a built APK at <code>/data/ScreenTinker.apk</code> to serve it from this instance. Or use the <a href="/player">web player</a> instead.</p></div></body></html>`);
+    return res.status(404).send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>APK Not Available</title><style>body{font-family:-apple-system,system-ui,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;background:#0f172a;color:#e2e8f0}div{text-align:center;max-width:480px;padding:32px 24px}h1{color:#f87171;font-size:22px;margin:0 0 8px}p{line-height:1.6;color:#94a3b8;font-size:14px;margin:0 0 20px}code{background:#1e293b;padding:2px 6px;border-radius:4px;font-size:13px}a{color:#3b82f6;text-decoration:none}a:hover{text-decoration:underline}.btn{display:inline-block;background:#2563eb;color:#fff;padding:10px 20px;border-radius:6px;font-size:14px;font-weight:500;text-decoration:none;margin-bottom:24px}.btn:hover{background:#1d4ed8;text-decoration:none}.muted{font-size:12px;color:#64748b}</style></head><body><div><h1>APK Not Available</h1><p>This server does not hold an Android APK yet.</p><a class="btn" href="/download">See the players this server offers</a><p class="muted">Self-hosting? Mount a built APK at <code>/data/ScreenTinker.apk</code> to serve it from this instance. Or use the <a href="/player">web player</a> instead.</p></div></body></html>`);
   }
 
   const verdict = otaDownloadGuard.admit(otaDownloadState, getBand());
@@ -3867,6 +4047,11 @@ global.__localApiOrigin = `http://127.0.0.1:${config.port}`;
 
 if (hasSsl) {
   const loopbackApi = http.createServer(app);
+  // The stream renderer loads its page from here when TLS is on (lib/stream-out.js localBaseUrl), so
+  // the two sockets that page opens must be answered here too: its sound link, and the screen-share
+  // signalling that "show on screens" uses. Each claims only its own paths.
+  try { require('./lib/screen-share').attach(loopbackApi); } catch (e) { console.warn('[screen-share] not attached to the loopback API:', e && e.message); }
+  try { require('./lib/stream-out').attachAudio(loopbackApi); } catch (e) { console.warn('[stream-out] sound link not attached to the loopback API:', e && e.message); }
   loopbackApi.listen(0, '127.0.0.1', () => {
     global.__localApiOrigin = `http://127.0.0.1:${loopbackApi.address().port}`;
     console.log(`[mesh] internal loopback API on ${global.__localApiOrigin} (127.0.0.1 only)`);
@@ -3876,6 +4061,9 @@ if (hasSsl) {
     console.warn(`[mesh] internal loopback API not started: ${e && e.message}`);
   });
 }
+
+// LAST in the chain: a route that throws still answers an /api caller in JSON (lib/api-errors.js).
+app.use(require('./lib/api-errors').apiErrorHandler);
 
 server.listen(listenPort, '0.0.0.0', () => {
   console.log(`

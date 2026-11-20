@@ -1,6 +1,7 @@
 ' MainScene — the player: setup -> pairing -> playing, and everything the server says over the socket.
 
 sub init()
+    m.registered = false   ' this session has had device:registered; heartbeats wait for it
     m.stage = m.top.findNode("stage")
     m.pairing = m.top.findNode("pairing")
     m.blackout = m.top.findNode("blackout")
@@ -25,6 +26,9 @@ sub init()
     ' Roku's autoplay policy (certification 4.8): with Autoplay switched off in the Roku's settings,
     ' nothing may start playing until the viewer asks. Asked once per launch, by pressing OK.
     m.awaitingStart = not ST_AutoPlayEnabled()
+    ' The "Now serving" chime: one sound for the whole screen, at most once per 3 s across zones.
+    m.queueChimeSound = m.top.findNode("queueChimeSound")
+    m.queueChimeAt = -1&
 
     m.cfg = {
         server: ST_RegRead("server_url"),
@@ -220,6 +224,7 @@ sub onInbound()
     else if name = "__disconnect" then
         ' keep playing what we have; say so only on the info overlay
         m.offline = true
+        m.registered = false
     else if name = "device:registered" then
         onRegistered(data)
     else if name = "device:paired" then
@@ -230,6 +235,14 @@ sub onInbound()
         clearStage()
         register()
     else if name = "device:auth-error" then
+        ' A heartbeat or event that reached the server before our register (a fresh session after an
+        ' outage) is answered "Not authenticated. Send device:register first." That says nothing about
+        ' our identity: register again and keep the pairing. Only a real rejection unpairs.
+        if ST_AuthErrorIsTransient(data) then
+            m.registered = false
+            register()
+            return
+        end if
         forgetIdentity()
         m.signature = ""
         clearStage()
@@ -272,6 +285,7 @@ end sub
 
 sub onRegistered(data as object)
     if not ST_IsAA(data) then return
+    m.registered = true
     id = ST_Str(data, "device_id")
     if id <> "" then
         m.cfg.deviceId = id
@@ -330,6 +344,8 @@ end sub
 
 sub onHeartbeat()
     if m.cfg.deviceId = "" then return
+    ' Not until this session has registered: a beat sent ahead of register is refused.
+    if not m.registered then return
     emit("device:heartbeat", { device_id: m.cfg.deviceId, client_ms: ST_NowMs(), telemetry: ST_Telemetry() })
 end sub
 
@@ -452,6 +468,8 @@ sub buildStage(p as object)
     end if
 
     ' Roku decodes one video at a time. The largest zone gets it; smaller zones show thumbnails.
+    ' The same zone plays audio items, so only one zone is ever heard; the others hold an audio
+    ' item silently for its length.
     best = 0
     for i = 1 to zones.Count() - 1
         if zones[i].w * zones[i].h > zones[best].w * zones[best].h then best = i
@@ -469,6 +487,7 @@ sub buildStage(p as object)
             canVideo: (i = best), defaultContent: p.default_content, zoneId: z.id
         }
         node.observeField("playEvent", "onPlayEvent")
+        node.observeField("queueChime", "onQueueChime")
         m.stage.appendChild(node)
         m.zones.Push(node)
     end for
@@ -547,6 +566,29 @@ sub onPlayEvent(ev as object)
     end if
     ST_Log("play", pe.event + " " + nm)
     emit("device:play-event", d)
+end sub
+
+' A zone's queue widget had a number called (ZonePlayer startQueueWatch, which already checked the
+' widget's chime switch, the staff "Chime on the screens" switch and the item's mute). Here the
+' screen-wide rules: silent while blacked out (power window, screen_off), on a wall or sync-group
+' follower, while suspended, pairing or waiting for OK with autoplay off; and one chime per 3 s.
+sub onQueueChime(ev as object)
+    req = ev.getData()
+    if not ST_IsAA(req) or m.queueChimeSound = invalid then return
+    now = ST_NowMs()
+    flags = {
+        blank: m.blackout.visible,
+        follower: ST_QueueChimeFollower(m.payload),
+        held: m.suspended or m.awaitingStart or m.pairing.visible
+    }
+    if not ST_QueueChimeGate(m.queueChimeAt, now, flags) then
+        ST_Log("queue", "chime not played (blackout, follower, held or within 3 s)")
+        return
+    end if
+    m.queueChimeAt = now
+    m.queueChimeSound.volume = ST_QueueChimeVolume(req.volume)
+    m.queueChimeSound.control = "play"
+    ST_Log("queue", "chime at volume " + m.queueChimeSound.volume.ToStr())
 end sub
 
 ' ---------------------------------------------------------------- power windows and screen off

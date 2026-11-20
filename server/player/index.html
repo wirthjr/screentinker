@@ -214,6 +214,9 @@
     .zone video { width: 100%; height: 100%; object-fit: cover; }
     .zone img { width: 100%; height: 100%; object-fit: cover; }
     .zone iframe { width: 100%; height: 100%; border: none; }
+    /* #851: an item crossfading into a zone is built in a layer over the outgoing one. */
+    .zone > .zone-layer { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
+    .zone > .zone-layer > iframe { position: absolute; top: 0; left: 0; display: block; }
 
     /* Video wall mode.
        wall-stage maps the wall's player_rect into this device's viewport
@@ -579,6 +582,8 @@
     // ⚠️ Declared HERE, not beside bootViewer: the boot gate calls bootViewer from further up the
     // script than its body, and a `let` read before its line runs is a TDZ ReferenceError (1.9.32).
     let viewerRev = null;
+    let viewerTakeSeq = null;
+    let viewerGfxId = null;      // the graphic a stream feed has keyed on, if any
     let viewerTimer = null;
     let viewerEnded = false;
     let viewerLastAnchor = null;
@@ -2069,9 +2074,17 @@
         item.widget_id ||
         item.mime_type === BUNDLE_MIME ||
         item.mime_type === 'video/youtube' ||
-        (typeof item.mime_type === 'string' && (item.mime_type.startsWith('video/') || item.mime_type.startsWith('image/')))
+        (typeof item.mime_type === 'string' && (item.mime_type.startsWith('video/') || item.mime_type.startsWith('image/') || item.mime_type.startsWith('audio/')))
       ));
     }
+    /*
+     * An uploaded audio file (MP3, M4A, Ogg, WAV, FLAC). Uploads have always accepted these, but no
+     * branch here played them, so every one was "skipping item with unrecognised type: audio/mpeg".
+     * It plays through a <video> element exactly like a clip (the same mute, autoplay fallback,
+     * error skip and advance on `ended`), because a media element plays an audio-only file and
+     * paints nothing. Full screen it sits on audioCard so the screen is not an empty frame.
+     */
+    function isAudioMime(m) { return typeof m === 'string' && m.startsWith('audio/'); }
     /* The mime lib/html-bundle.js stamps on an uploaded HTML bundle. Deliberately matches no
      * image/ or video/ prefix, so nothing routes it as media by accident. */
     const BUNDLE_MIME = 'application/vnd.screentinker.bundle+zip';
@@ -2368,7 +2381,8 @@
     // The item currently mounted, so a live mute toggle can re-resolve without waiting for the
     // next advance, and #129's per-item flag survives a remote override being cleared.
     let activeMuteItem = null;
-    // Live operator override: null means "not set", which defers to the item. Distinguishing
+    // Live operator override, kept for the resolver's contract but no longer set: a live toggle now
+    // writes the item's own flag (device:mute-changed). Null means "not set", which defers to the item. Distinguishing
     // null from false is the difference between "operator wants sound" and "nobody has said".
     let remoteMuteOverride = null;
 
@@ -2457,6 +2471,63 @@
         if (el.paused) el.play().catch(() => { /* still refused; a later gesture may succeed */ });
       }
     }
+
+    /* =============== "Now serving" chime (lib/queue/widget.js) ===============
+     *
+     * The queue widget never makes a sound itself, for the reason the slide audio above lives in the
+     * shell: noise from inside a widget iframe would sit outside the mute decision. It only ASKS, once
+     * per called number, with {type:'st-queue-chime', volume}. Here the request is honoured only when
+     *   - it came from a frame this page mounted,
+     *   - the same decision every other sound obeys says the screen may be heard (wall follower,
+     *     remote mute, the item's own mute when the widget is the playing item, the autoplay gesture,
+     *     an alarm overlay holding the audio), and
+     *   - no chime played in the last 3 seconds (a burst of calls is one chime, never a run).
+     * The sound is two short synthesised tones, ~0.9 s, through the shared AudioContext: nothing to
+     * download, nothing that loops. If the context cannot run (no gesture on a browser that wants
+     * one), nothing plays and nothing else changes.
+     */
+    let queueChimeAt = 0;
+    function playQueueChime(volume, widgetId) {
+      try {
+        const cur = playlist[currentIndex];
+        const item = cur && widgetId && cur.widget_id === widgetId ? cur : null;
+        if (applyMuteWanted(item)) return;
+        let v = Number(volume);
+        if (!isFinite(v)) v = 0.6;
+        v = Math.max(0, Math.min(1, v));
+        if (typeof mediaVolume === 'number' && isFinite(mediaVolume)) v *= Math.max(0, Math.min(1, mediaVolume));
+        if (!(v > 0)) return;
+        const now = Date.now();
+        if (now - queueChimeAt < 3000) return;
+        queueChimeAt = now;
+        if (!_audioCtx) _audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const ctx = _audioCtx;
+        const go = () => {
+          if (ctx.state !== 'running') return;
+          const t0 = ctx.currentTime + 0.02;
+          [[880, 0, 0.35], [660, 0.38, 0.5]].forEach(([freq, at, len]) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = freq;
+            gain.gain.setValueAtTime(0.0001, t0 + at);
+            gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.5 * v), t0 + at + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t0 + at + len);
+            osc.connect(gain); gain.connect(ctx.destination);
+            osc.start(t0 + at); osc.stop(t0 + at + len + 0.05);
+          });
+        };
+        if (ctx.state === 'suspended') ctx.resume().then(go).catch(() => { /* no gesture: stay silent */ });
+        else go();
+      } catch (e) { /* sound is optional; never disturb playback */ }
+    }
+    window.addEventListener('message', (ev) => {
+      const d = ev.data;
+      if (!d || d.type !== 'st-queue-chime' || !ev.source) return;
+      const ours = Array.prototype.some.call(document.querySelectorAll('iframe'), (f) => f.contentWindow === ev.source);
+      if (!ours) return;
+      playQueueChime(d.volume, typeof d.widget_id === 'string' ? d.widget_id : null);
+    });
 
     /*
      * A click target for sound, because the slide's own iframe eats the one the player relies on.
@@ -2572,8 +2643,14 @@
        */
       document.querySelectorAll('video, audio').forEach((el) => {
         if (isOverlayMedia(el)) return;   // the overlay belongs to the trigger/PiP engines
-        if (el.__stZoneNonPrimary) {
-          try { el.muted = true; } catch (e) {}
+        /*
+         * A layout zone's media answers to ITS OWN item, not to the page-wide one. In layout mode
+         * activeMuteItem is just the first playlist item, so muting (say) the menu picture used to
+         * silence the music zone, and un-muting it un-muted a zone that is never meant to be heard.
+         */
+        if (el.__stZoneItem) {
+          const z = el.__stZoneQuiet || (window.MediaMute ? window.MediaMute.resolveMuted(muteState(el.__stZoneItem)) : true);
+          try { el.muted = z || baseAudioSuppressed; } catch (e) { /* torn down */ }
           return;
         }
         try { el.muted = want || baseAudioSuppressed; } catch (e) { /* torn down */ }
@@ -3192,18 +3269,23 @@
        * during an alarm should unlock the ALARM's audio, not be swallowed because the base is
        * silenced. So the base stays muted and the overlay is allowed through.
        */
+      /*
+       * ⚠️ UNLOCKING IS NOT UN-MUTING. This used to set `muted = false` on every <video> on the page,
+       * so a gesture (or ?autoplay_audio=1's own tap, which fires after the cached playlist has
+       * already started) gave sound to items the operator had MUTED: a muted zone item, or a muted
+       * full-screen clip, played out loud until something next re-resolved it. Found by
+       * web-player-zone-mute-e2e flaking on CI ("still muted after a reload (got false)").
+       *
+       * The overlay (an alarm) is still simply unmuted: its sound is the point. Everything else is
+       * re-resolved by applyMute(), which now sees the gesture, so unmuted items gain sound and
+       * muted ones stay silent, zone by zone.
+       */
       document.querySelectorAll('video').forEach(v => {
-        if (baseAudioSuppressed && !isOverlayMedia(v)) return;
-        if (v.__stZoneNonPrimary) return;
-        v.muted = false;
+        if (isOverlayMedia(v)) v.muted = false;
       });
-      // Unmute the active YouTube embed (iframe — querySelectorAll('video') misses it)
-      try {
-        if (activeYtPlayer && typeof activeYtPlayer.unMute === 'function' && !baseAudioSuppressed) {
-          activeYtPlayer.unMute();
-          activeYtPlayer.setVolume(100);
-        }
-      } catch (e) { console.warn('YT unmute failed:', e); }
+      // applyMute() also handles the YouTube embed (an iframe that querySelectorAll('video') misses),
+      // un-muting it at the configured volume only when its item is not muted.
+      try { applyMute(); } catch (e) { console.warn('re-resolving mute after the unlock failed:', e); }
     }
 
     document.getElementById('connectBtn').onclick = connectBtnFunc;
@@ -3277,17 +3359,239 @@
 
     function bootViewer(v) {
       PREVIEW_MODE = true;
+      // A stream output's renderer (routes/stream-out.js): nobody will ever touch this page, and
+      // its browser is started with autoplay allowed, so sound is on from the first item. A live
+      // stream must never wait on a "click to unmute".
+      if (v && v.sound === true) userHasInteracted = true;
       config.serverUrl = window.location.origin;
       const setup = document.getElementById('setupScreen');
       if (setup) setup.style.display = 'none';
       viewerPoll(v, true);
     }
 
+    /*
+     * GUESTS OF A STREAM (viewer mode only, and only the server's own renderer is ever told of
+     * any). Each guest's browser offers a connection carrying their camera and microphone; this
+     * page answers it, keeps the picture in a tile, and shows and unmutes the tile while the
+     * operator has the guest on air. A guest who is not on air is connected but hidden and
+     * silent: that is the green room. Every few seconds a small still of each guest goes back
+     * to the server, which is what the operator's desk shows.
+     *
+     * The layer sits above the programme and under the transition cover and the graphics.
+     */
+    var guestConns = {};          // id -> { seq, pc, video, tile, label }
+    var guestThumbAt = 0;
+    function guestHave() { var out = []; for (var id in guestConns) out.push(id + ':' + guestConns[id].seq); return out.join(','); }
+    // A view link's requests carry no cookies; only the stream renderer's page (v.cookie) sends its
+    // own, which is how it proves its stream (routes/stream-out.js feedSecretOf).
+    function viewerCreds(v) { return v && v.cookie === true ? 'same-origin' : 'omit'; }
+    function guestPost(v, body) { try { fetch(v.payload_url + '/guest', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: viewerCreds(v), body: JSON.stringify(body) }).catch(function () {}); } catch (e) {} }
+    function guestDrop(id) {
+      var c = guestConns[id]; if (!c) return;
+      delete guestConns[id];
+      if (window.__stAudio) { try { window.__stAudio.drop(id); } catch (e) {} }
+      try { c.pc.close(); } catch (e) {}
+      guestKeyStop(c);
+      try { c.video.srcObject = null; c.tile.remove(); } catch (e) {}
+    }
+    // CUT OUT (lib/mixer-guests.js): a guest whose picture arrives with the background painted green is drawn
+    // through a key that makes the green transparent, so only the person stands in the programme. The video
+    // keeps playing (it is the sound, and the key's source) but is not what is seen.
+    var GUEST_KEY_FS = 'precision mediump float; varying vec2 uv; uniform sampler2D t;' +
+      'void main(){ vec4 c = texture2D(t, uv); float m = max(c.r, c.b); float g = c.g - m;' +
+      // how green: nothing of the picture below .08, all of it gone above .28 (the edge in between is soft)
+      ' float a = 1.0 - smoothstep(0.08, 0.28, g);' +
+      // what green is left on the person's edge is taken down to the other colours, or the outline glows
+      ' c.g -= max(g, 0.0) * 0.85;' +
+      ' gl_FragColor = vec4(c.rgb * a, a); }';
+    function guestKeyStart(c) {
+      if (c.key) return;
+      var cv = document.createElement('canvas');
+      cv.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block;';
+      var gl = null; try { gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false }); } catch (e) {}
+      if (!gl) { guestKeyPlain(c, cv); return; }     // no graphics card context in this browser: the same key, worked out point by point
+      var sh = function (type, src) { var x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x); return x; };
+      var prog = gl.createProgram();
+      gl.attachShader(prog, sh(gl.VERTEX_SHADER, 'attribute vec2 p; varying vec2 uv; void main(){ uv = vec2(p.x * .5 + .5, .5 - p.y * .5); gl_Position = vec4(p, 0., 1.); }'));
+      gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, GUEST_KEY_FS));
+      gl.linkProgram(prog); gl.useProgram(prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      var loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      var k = c.key = { cv: cv, on: true };
+      var draw = function () {
+        if (!k.on) return;
+        var v = c.video;
+        try {
+          if (v.videoWidth && v.readyState >= 2) {
+            if (cv.width !== v.videoWidth || cv.height !== v.videoHeight) { cv.width = v.videoWidth; cv.height = v.videoHeight; gl.viewport(0, 0, cv.width, cv.height); }
+            if (cv.style.objectFit !== v.style.objectFit) cv.style.objectFit = v.style.objectFit;
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          }
+        } catch (e) {}
+        // One drawing for each picture that arrives, where the browser can say when one has; else with the screen.
+        if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(draw); else requestAnimationFrame(draw);
+      };
+      c.tile.insertBefore(cv, c.label);
+      c.video.style.opacity = '0';
+      c.tile.style.background = 'transparent'; c.tile.style.boxShadow = 'none';
+      draw();
+    }
+    // The key without a graphics context: a smaller picture (the work is done here, on the processor), the same rule.
+    function guestKeyPlain(c, cv) {
+      var ctx = cv.getContext('2d', { willReadFrequently: true }); if (!ctx) return;
+      var k = c.key = { cv: cv, on: true };
+      var draw = function () {
+        if (!k.on) return;
+        var v = c.video;
+        try {
+          if (v.videoWidth && v.readyState >= 2) {
+            var sc = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight)), w = Math.round(v.videoWidth * sc), h = Math.round(v.videoHeight * sc);
+            if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+            if (cv.style.objectFit !== v.style.objectFit) cv.style.objectFit = v.style.objectFit;
+            ctx.drawImage(v, 0, 0, w, h);
+            var img = ctx.getImageData(0, 0, w, h), d = img.data, n = d.length, i, m, g, a;
+            for (i = 0; i < n; i += 4) {
+              m = d[i] > d[i + 2] ? d[i] : d[i + 2]; g = d[i + 1] - m;
+              if (g <= 0) continue;
+              a = g <= 20 ? 1 : g >= 71 ? 0 : 1 - (g - 20) / 51;
+              d[i + 1] -= g * 0.85; d[i + 3] = a * 255;
+            }
+            ctx.putImageData(img, 0, 0);
+          }
+        } catch (e) {}
+        if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(draw); else requestAnimationFrame(draw);
+      };
+      c.tile.insertBefore(cv, c.label);
+      c.video.style.opacity = '0';
+      c.tile.style.background = 'transparent'; c.tile.style.boxShadow = 'none';
+      draw();
+    }
+    function guestKeyStop(c) {
+      if (!c.key) return;
+      c.key.on = false;
+      try { c.key.cv.remove(); } catch (e) {}
+      c.key = null;
+      c.video.style.opacity = '';
+      c.tile.style.background = '#000'; c.tile.style.boxShadow = '0 0 0 2px rgba(255,255,255,.85),0 6px 24px rgba(0,0,0,.5)';
+    }
+    function guestLayerEl() {
+      var el = document.getElementById('guestLayer');
+      if (!el) { el = document.createElement('div'); el.id = 'guestLayer'; el.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:8000;pointer-events:none;'; document.body.appendChild(el); }
+      return el;
+    }
+    function guestConnect(g, ice, v) {
+      guestDrop(g.id);
+      var tile = document.createElement('div');
+      tile.style.cssText = 'position:absolute;display:none;overflow:hidden;background:#000;box-shadow:0 0 0 2px rgba(255,255,255,.85),0 6px 24px rgba(0,0,0,.5);';
+      var video = newVideoElement();
+      video.autoplay = true; video.playsInline = true; video.muted = true; video.__stOverlay = true;
+      video.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
+      // A phone held upright sends a tall picture: show all of it between black bars instead of cropping to the middle.
+      var fit = function () { video.style.objectFit = video.videoHeight > video.videoWidth ? 'contain' : 'cover'; };
+      video.addEventListener('loadedmetadata', fit); video.addEventListener('resize', fit);
+      var label = document.createElement('div');
+      // The name sits on the picture, centred along its bottom edge: the picture is centred in its box, so this is
+      // on the person whether they fill the box, stand upright between bars, or are cut out of their background.
+      label.style.cssText = "position:absolute;left:50%;bottom:3%;-webkit-transform:translateX(-50%);transform:translateX(-50%);max-width:90%;padding:.35em .8em;border-radius:.3em;background:rgba(11,12,14,.82);color:#fff;font:600 1.6vh/1.2 'Barlow','Helvetica Neue',Arial,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
+      label.textContent = g.name || '';
+      tile.appendChild(video); tile.appendChild(label); guestLayerEl().appendChild(tile);
+      var pc = new RTCPeerConnection({ iceServers: ice || [], bundlePolicy: 'max-bundle' });
+      var c = guestConns[g.id] = { seq: g.seq, pc: pc, video: video, tile: tile, label: label, onAir: false };
+      var stream = new MediaStream();
+      video.srcObject = stream;
+      pc.ontrack = function (e) {
+        try { stream.addTrack(e.track); video.play().catch(function () {}); } catch (err) {}
+        // The server's renderer only (window.__stAudio, lib/stream-out.js): the guest's sound goes to the stream's
+        // console as a strip of its own, and the show comes back to them on this connection.
+        if (e.track && e.track.kind === 'audio' && window.__stAudio) {
+          try { if (e.transceiver) e.transceiver.direction = 'sendrecv'; window.__stAudio.guest(g.id, e.track, e.transceiver ? e.transceiver.sender : null); } catch (err) {}
+        }
+      };
+      pc.onconnectionstatechange = function () {
+        if (guestConns[g.id] !== c) return;
+        guestPost(v, { guest_id: g.id, state: pc.connectionState });
+        if (pc.connectionState === 'failed' || pc.connectionState === 'closed') guestDrop(g.id);   // the guest's page offers again
+      };
+      pc.setRemoteDescription({ type: 'offer', sdp: g.offer }).then(function () { return pc.createAnswer(); }).then(function (a) { return pc.setLocalDescription(a); }).then(function () {
+        // The answer is sent whole, with its candidates: wait for them, but not for ever.
+        return new Promise(function (resolve) {
+          if (pc.iceGatheringState === 'complete') return resolve();
+          var t = setTimeout(resolve, 3000);
+          pc.addEventListener('icegatheringstatechange', function () { if (pc.iceGatheringState === 'complete') { clearTimeout(t); resolve(); } });
+        });
+      }).then(function () {
+        if (guestConns[g.id] === c && pc.localDescription) guestPost(v, { guest_id: g.id, seq: g.seq, answer: pc.localDescription.sdp });
+      }).catch(function (e) { console.warn('[guests] answer failed', e && e.message); guestDrop(g.id); });
+    }
+    /** Where the on-air tiles go, as [left, top, width, height] in percent of the frame. */
+    function guestRects(layout, n) {
+      var out = [], i;
+      if (layout === 'grid') {
+        if (n === 1) return [[0, 0, 100, 100]];
+        if (n === 2) return [[0, 0, 50, 100], [50, 0, 50, 100]];
+        for (i = 0; i < n; i++) out.push([(i % 2) * 50 + (n === 3 && i === 2 ? 25 : 0), Math.floor(i / 2) * 50, 50, 50]);
+        return out;
+      }
+      if (layout === 'side') { for (i = 0; i < n; i++) out.push([60, i * (100 / n), 40, 100 / n]); return out; }
+      var h = Math.min(24, (94 - 2 * (n - 1)) / n);                                               // pip: a column up the right-hand side, four still fit the height
+      for (i = 0; i < n; i++) out.push([100 - 2 - h, 100 - 3 - (i + 1) * h - i * 2, h, h]);
+      return out;
+    }
+    function guestSync(gs, v) {
+      var id, list = (gs && gs.list) || [], seen = {}, i, g, c;
+      for (i = 0; i < list.length; i++) {
+        g = list[i]; seen[g.id] = true; c = guestConns[g.id];
+        if (g.offer && (!c || c.seq !== g.seq)) { guestConnect(g, gs.ice_servers, v); c = guestConns[g.id]; }
+        if (c) {
+          c.onAir = !!g.on_air; c.cut = !!g.cut; if (c.label.textContent !== (g.name || '')) c.label.textContent = g.name || '';
+          // This guest's own volume in the stream (the operator's fader for them).
+          var lv = typeof g.level === 'number' ? Math.max(0, Math.min(1, g.level)) : 1; if (c.video.volume !== lv) { try { c.video.volume = lv; } catch (e) {} }
+        }
+      }
+      for (id in guestConns) if (!seen[id]) guestDrop(id);
+      var air = []; for (i = 0; i < list.length; i++) if (guestConns[list[i].id] && guestConns[list[i].id].onAir) air.push(guestConns[list[i].id]);
+      var rects = guestRects(gs ? gs.layout : 'pip', air.length);
+      var layer = document.getElementById('guestLayer');
+      // Full screen is the guests instead of the programme, unless they are all cut out: then they stand in it.
+      var allCut = air.length > 0; for (i = 0; i < air.length; i++) if (!air[i].cut) allCut = false;
+      if (layer) layer.style.background = gs && gs.layout === 'grid' && air.length && !allCut ? '#000' : 'transparent';
+      // With the renderer's sound link up, a guest's sound is mixed on the server's console and never played here.
+      var linked = false; try { linked = !!(window.__stAudio && window.__stAudio.active()); } catch (e) {}
+      for (id in guestConns) {
+        c = guestConns[id]; i = air.indexOf(c);
+        if (i < 0) { c.tile.style.display = 'none'; if (!c.video.muted) c.video.muted = true; guestKeyStop(c); continue; }
+        if (c.tile.style.display === 'block' && c.video.muted !== linked) c.video.muted = linked;
+        if (c.cut) guestKeyStart(c); else guestKeyStop(c);
+        c.tile.style.left = rects[i][0] + '%'; c.tile.style.top = rects[i][1] + '%'; c.tile.style.width = rects[i][2] + '%'; c.tile.style.height = rects[i][3] + '%';
+        if (c.tile.style.display !== 'block') { c.tile.style.display = 'block'; c.video.muted = linked; c.video.play().catch(function () {}); }
+      }
+      // A still of each guest for the operator's desk, every two seconds.
+      if (Date.now() - guestThumbAt > 2000) {
+        guestThumbAt = Date.now();
+        for (id in guestConns) {
+          c = guestConns[id];
+          if (!c.video.videoWidth) continue;
+          try {
+            var cv = document.createElement('canvas'); cv.width = 192; cv.height = 108;
+            var ctx = cv.getContext('2d'), vw = c.video.videoWidth, vh = c.video.videoHeight, sc = vh > vw ? Math.min(192 / vw, 108 / vh) : Math.max(192 / vw, 108 / vh);
+            ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 192, 108);
+            ctx.drawImage(c.video, (192 - vw * sc) / 2, (108 - vh * sc) / 2, vw * sc, vh * sc);
+            guestPost(v, { guest_id: id, thumb: cv.toDataURL('image/jpeg', 0.55), state: c.pc.connectionState });
+          } catch (e) {}
+        }
+      }
+    }
     function viewerPoll(v, first) {
       if (viewerEnded) return;
-      const url = v.payload_url + (viewerRev ? ('?rev=' + encodeURIComponent(viewerRev)) : '');
+      const have = guestHave();
+      const url = v.payload_url + (viewerRev ? ('?rev=' + encodeURIComponent(viewerRev)) : '') + (have ? ((viewerRev ? '&' : '?') + 'have=' + encodeURIComponent(have)) : '');
       const sentAt = Date.now();
-      fetch(url, { cache: 'no-store', credentials: 'omit' }).then(function (res) {
+      fetch(url, { cache: 'no-store', credentials: viewerCreds(v) }).then(function (res) {
         if (res.status === 404 || res.status === 403 || res.status === 410) { viewerEnd(first); return null; }
         if (!res.ok) throw new Error('HTTP ' + res.status);
         return res.json();
@@ -3296,9 +3600,18 @@
         if (body.server_ms) ingestClockSample(body.server_ms, sentAt);
         if (body.payload) {
           viewerRev = body.rev;
+          // A stream output's feed names the transition of the take that changed it, once.
+          if (body.take && body.take.seq !== viewerTakeSeq) { viewerTakeSeq = body.take.seq; body.payload.take_fx = body.take; }
           handlePlaylistUpdate(body.payload);
           viewerLastAnchor = null;      // a new playlist: re-join wherever the screen is
         }
+        // A stream output's feed (routes/stream-out.js) also says which graphic is keyed over it.
+        if (Object.prototype.hasOwnProperty.call(body, 'gfx')) {
+          var gid = body.gfx && body.gfx.pip_id ? body.gfx.pip_id : null;
+          if (gid !== viewerGfxId) { viewerGfxId = gid; try { if (gid) pipShow(body.gfx); else pipClear(); } catch (e) {} }
+        }
+        // A stream output's guests (lib/mixer-guests.js): connect to whoever is in the green room, show whoever is on air.
+        try { guestSync(body.guests || null, v); } catch (e) { console.warn('[guests]', e && e.message); }
         viewerAlign(body.now_playing);
       }).catch(function (e) {
         // A network blip is not a revocation: keep showing what we have and try again.
@@ -3306,7 +3619,7 @@
       }).then(function () {
         if (viewerEnded) return;
         clearTimeout(viewerTimer);
-        viewerTimer = setTimeout(function () { viewerPoll(v, false); }, Math.max(2000, Number(v.poll_ms) || 4000));
+        viewerTimer = setTimeout(function () { viewerPoll(v, false); }, Math.max(v.fast === true ? 500 : 2000, Number(v.poll_ms) || 4000));
       });
     }
 
@@ -3459,6 +3772,26 @@
       } catch (e) { /* parent went away mid-preview */ }
     }
 
+    /*
+     * Switch what this preview shows without reloading the page (the vision mixer's Preview and
+     * Program monitors). Only ever a preview payload of this same server, fetched with the
+     * dashboard's own session like the first one was; optionally with the take's transition.
+     */
+    function previewLoad(d) {
+      const u = String((d && d.url) || '');
+      if (!/^\/api\/(playlists|devices)\/[A-Za-z0-9_-]{1,64}\/preview-payload(\?orientation=(landscape|portrait))?$/.test(u)) return;
+      let token = null; try { token = localStorage.getItem('token'); } catch (e) {}
+      fetch(u, { headers: token ? { Authorization: 'Bearer ' + token } : {} })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((p) => {
+          if (!p || !PREVIEW_MODE) return;
+          p.cut_now = true;
+          if (d.take_fx && typeof d.take_fx === 'object') p.take_fx = { type: d.take_fx.type, ms: d.take_fx.ms, color: d.take_fx.color };
+          handlePlaylistUpdate(p);
+        })
+        .catch(() => { /* the monitor keeps what it was showing */ });
+    }
+
     function installPreviewControlChannel() {
       window.addEventListener('message', (ev) => {
         if (!PREVIEW_MODE) return;                          // belt and braces: see previewNavigate
@@ -3468,6 +3801,7 @@
         if (d.action === 'next') previewNavigate(1);
         else if (d.action === 'prev') previewNavigate(-1);
         else if (d.action === 'sync') postPreviewState();   // parent (re)attached and wants the count
+        else if (d.action === 'load') previewLoad(d);        // the vision mixer's monitors: switch source in place
       });
     }
 
@@ -3992,6 +4326,7 @@
             }
           }
           if (!currentOnScreen) return;   // nothing matching is showing; revs are set for the next rotation
+          const target = playlist[currentIndex];   // the item the patch is for; the fallback reloads only it
           const patchId = 'p' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
           let acked = false;
           const onMsg = (ev) => {
@@ -4003,7 +4338,11 @@
           frames.forEach((f) => { try { f.contentWindow && f.contentWindow.postMessage({ type: 'st-ds-patch', id: patchId, fields: data.fields }, '*'); } catch (_) {} });
           setTimeout(() => {
             window.removeEventListener('message', onMsg);
-            if (!acked) { try { playCurrentItem(); } catch (_) {} }
+            // Only if that item is STILL on screen: within 1.5s the slide may have advanced or a
+            // playlist-update replaced the list, and playCurrentItem() would restart whatever is
+            // showing now (resetting its dwell and logging a second play_start). renderContent is
+            // the flash-free in-place swap the rev-change path uses, with no play log.
+            if (!acked && playlist[currentIndex] === target) { try { renderContent(target); } catch (_) {} }
           }, 1500);
         } catch (e) { /* a patch must never take the player down; worst case the rev reload still runs */ }
       });
@@ -4172,16 +4511,25 @@
       // #129: real-time mute. Apply immediately if the toggled item is the one playing now;
       // the value is also persisted in the snapshot so it sticks on the next playlist load.
       socket.on('device:mute-changed', (data) => {
-        const item = playlist[currentIndex];
-        if (data && item && data.content_id && item.content_id === data.content_id && currentVideoEl) {
-          // Was `<video>`-only, so a YouTube item ignored the toggle entirely.
-          remoteMuteOverride = !!data.muted;
-          applyMute();
-          // currentVideoEl is the BASE surface by definition. applyMute has already resolved the
-          // right value (and honours suppression); writing data.muted straight in would let an
-          // operator's un-mute punch through a live overlay's silence.
-          try { currentVideoEl.muted = !!data.muted || baseAudioSuppressed; } catch (_) {}
+        if (!data || (!data.content_id && !data.widget_id)) return;
+        /*
+         * The toggle belongs to ONE item. It used to set a page-wide override, compared against
+         * playlist[currentIndex] only: in layout mode that is just the first item, so muting it
+         * silenced every zone (and a zone's own item could never be muted live), and in full screen
+         * the override then stuck to every later item until a reload. Now the matching items' own
+         * flags change (zones hold these same objects), the cache keeps it, and applyMute resolves
+         * each surface from its own item, still honouring wall followers, gestures and an overlay.
+         */
+        let hit = false;
+        for (const it of playlist) {
+          if (!it) continue;
+          if ((data.content_id && it.content_id === data.content_id) || (data.widget_id && it.widget_id === data.widget_id)) {
+            it.muted = data.muted ? 1 : 0; hit = true;
+          }
         }
+        if (!hit) return;
+        try { savePlaylistCache(playlist); } catch (_) {}
+        applyMute(playlist[currentIndex]);
       });
 
       // #109: PiP overlay — a pushed floating layer above the playlist. The player
@@ -4359,6 +4707,7 @@
             sessionId: data.session_id,
             sharedBy: typeof data.shared_by === 'string' ? data.shared_by : '',
             guest: !!data.guest,
+            plain: data.plain === true,
             maxSeconds: data.max_seconds,
             iceServers: Array.isArray(data.ice_servers) ? data.ice_servers : [],
             labels: shareLabels(),
@@ -4570,6 +4919,11 @@
       // 3.0: a screen share ducks the playlist the same way (typeof: tests compile this alone).
       const sharing = typeof shareDucking !== 'undefined' && shareDucking;
       try { setBaseAudioSuppressed(!!(triggerActive && triggerActive.coversBase) || talkDucking || sharing); } catch (e) {}
+      // #845: a trigger (an emergency / automation alert) outranks a screen share. The share overlay
+      // and its QR draw above everything, so while ANY trigger is on screen they are hidden and
+      // silent, and they come back when it clears. (The server ends shares for alerts it knows of;
+      // a trigger fired at this screen directly is only known here.)
+      try { if (window.STScreenShare && window.STScreenShare.suppress) window.STScreenShare.suppress(!!triggerActive); } catch (e) {}
     }
 
     // #talk: while a voice call / PA announcement is active on this device, duck the playlist so the
@@ -5318,7 +5672,10 @@
         if (p.opacity != null && isFinite(Number(p.opacity))) box.style.opacity = String(Math.max(0, Math.min(1, Number(p.opacity))));
         if (p.border_radius != null && isFinite(Number(p.border_radius))) box.style.borderRadius = pipPx(p.border_radius, 0);
         const pos = PIP_POS[p.position] || PIP_POS['top-right'];
-        Object.keys(pos).forEach((k) => { box.style[k] = pos[k]; });
+        Object.keys(pos).forEach((k) => { box.style[k] = (p.keyed === true && pos[k] === '4%') ? '0' : pos[k]; });
+        // keyed (the vision mixer's graphics): the page brings its own transparency, so no backing
+        // box and no shadow, and it sits flush to the edge of the picture.
+        if (p.keyed === true) { box.style.background = 'transparent'; box.style.boxShadow = 'none'; }
 
         const hasTitle = p.title != null && p.title !== '';
         if (hasTitle) {
@@ -6280,6 +6637,77 @@
     function bindWallResizeOnce() {}
 
     // ==================== Playlist ====================
+    /*
+     * TAKE TRANSITIONS (the vision mixer, routes/mixer.js). A take may ask for a transition:
+     *   fade   down to black, switch, up from black        flash  the same through white, quick
+     *   wipe   a bar of colour sweeps across; the switch happens while it covers the picture
+     * All three are a COVER drawn over the picture (under the graphics layer, so a keyed lower
+     * third stays up through it): the switch itself is still the ordinary update, applied once the
+     * cover hides the picture. That is what makes them work for any content, zones included.
+     *
+     * ⚠️ FAIL-OPEN. A transition is polish; the switch is the job. Any error, an unknown type, or
+     * a newer update arriving mid-transition, and the update is applied plainly. The cover removes
+     * itself on a timer of its own, so it can never be left over the screen.
+     */
+    let takeFx = null;   // { data, apply: timer, el }
+    function takeFxClear() {
+      if (!takeFx) return;
+      clearTimeout(takeFx.apply);
+      try { if (takeFx.el && takeFx.el.parentNode) takeFx.el.parentNode.removeChild(takeFx.el); } catch (e) {}
+      takeFx = null;
+    }
+    /** Starts the transition a take asked for. Returns true when it has taken charge of the update. */
+    function takeFxRun(data) {
+      const fx = data.take_fx;
+      delete data.take_fx;                       // once: a cached copy of this playlist must not replay it
+      try {
+        if (!fx || ['fade', 'flash', 'wipe'].indexOf(fx.type) < 0) return false;
+        const ms = Math.max(200, Math.min(3000, Number(fx.ms) || 600));
+        const half = Math.round(ms / 2);
+        const colour = fx.type === 'flash' ? '#ffffff' : fx.type === 'wipe' && /^#[0-9a-fA-F]{6}$/.test(fx.color || '') ? fx.color : '#000000';
+        const el = document.createElement('div');
+        el.id = 'takeFx';
+        el.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:8900;pointer-events:none;background:' + colour + ';'
+          + (fx.type === 'wipe' ? 'transform:translateX(-101%);transition:transform ' + half + 'ms cubic-bezier(.6,0,.4,1);'
+                                : 'opacity:0;transition:opacity ' + half + 'ms ease-in-out;');
+        document.body.appendChild(el);
+        const mine = takeFx = { data: data, el: el, apply: null };
+        void el.offsetWidth;                     // commit the start state so the first half animates
+        if (fx.type === 'wipe') el.style.transform = 'translateX(0)'; else el.style.opacity = '1';
+        mine.apply = setTimeout(function () {
+          if (takeFx !== mine) return;           // superseded: the newer update has been applied
+          takeFx = null;
+          try { handlePlaylistUpdate(data); } finally {
+            // The cover lifts when the new picture is THERE, not on a fixed beat: lifting onto an
+            // image or video that is still loading shows the gap the transition exists to hide.
+            // Bounded: after a second and a half it lifts on whatever there is.
+            const applied = Date.now();
+            const lift = function () {
+              try { if (fx.type === 'wipe') el.style.transform = 'translateX(101%)'; else el.style.opacity = '0'; } catch (e) {}
+              setTimeout(function () { try { if (el.parentNode) el.parentNode.removeChild(el); } catch (e) {} }, half + 150);
+            };
+            const wait = function () {
+              let pending = false;
+              try {
+                document.querySelectorAll('img, video').forEach(function (m) {
+                  if (m.closest && m.closest('#pipContainer')) return;
+                  if (m.tagName === 'IMG' ? !m.complete : m.readyState < 2) pending = true;
+                });
+              } catch (e) { pending = false; }
+              if (pending && Date.now() - applied < 1500) setTimeout(wait, 50); else lift();
+            };
+            setTimeout(wait, 60);
+          }
+        }, half + 20);
+        // Its own timer, whatever happened above: the cover can never be left over the screen.
+        setTimeout(function () { try { if (el.parentNode) el.parentNode.removeChild(el); } catch (e) {} }, ms + 2600);
+        return true;
+      } catch (e) {
+        takeFxClear();
+        return false;
+      }
+    }
+
     function handlePlaylistUpdate(data) {
       // #473: a playlist update mid-session would restart the item under someone filling in a form.
       // Parked (latest wins) and applied by kioskRelease(). A suspension is not parked.
@@ -6296,6 +6724,11 @@
         console.log('[Kiosk] playlist update parked until the interactive session ends');
         return;
       }
+      // A take with a transition (after the kiosk park: a parked take keeps its transition for
+      // later): the cover goes up first and this runs again underneath it. Anything else arriving
+      // while one is in progress supersedes it and is applied at once.
+      if (typeof takeFx !== 'undefined' && takeFx && takeFx.data !== data) takeFxClear();
+      if (data && data.take_fx && !data.suspended && typeof takeFxRun === 'function' && takeFxRun(data)) return;
       // Check if device is suspended (trial expired / over limit)
       if (data.suspended) {
         /*
@@ -6566,7 +6999,7 @@
             if (live[k] && typeof live[k] === 'object' && JSON.stringify(live[k]) === JSON.stringify(next[k])) continue;
             live[k] = next[k];
             patched = true;
-            if (k === 'muted' && i === currentIndex) liveMuteChanged = true;
+            if (k === 'muted') liveMuteChanged = true;   // any item: a layout zone may be playing it
           }
         }
         if (patched) {
@@ -6772,9 +7205,22 @@
       // An emergency alert raised or cleared cuts in now (see interruptChanged). On a wall the
       // follower already swaps at once (schedule-driven); this makes the leader do the same, so the
       // whole wall switches together instead of the leader holding out for up to 60 s.
+      // cut_now: the vision mixer's TAKE (routes/mixer.js). An operator pressed a key to put this
+      // on air; waiting out the current item is exactly what they did not ask for.
       const interruptNow = interruptChanged(oldPlaylist, playlist);
+      const cutNow = data.cut_now === true;
       if (interruptNow) console.log('Emergency alert raised/cleared — swapping now, not at the next advance');
-      if (isPlaying && !scheduleDriven && !outgoingNeverAdvances && !interruptNow) {
+      /*
+       * The STAGE changed shape (a different layout, or none; a wall joined or left). The deferral
+       * waits for the fullscreen item's own advance, and a screen that was showing zones has no
+       * such advance: every zone runs its own timer and nothing ever calls nextItem. So leaving a
+       * multi-zone playlist for a fullscreen one with no item in common sat on the old zones until
+       * the 60 s safety net, and each further push re-armed it, while the dashboard showed the new
+       * playlist assigned. A changed stage is rebuilt now, exactly as the surviving-item branch
+       * above already does for the same change ("Layout or wall changed with the same items").
+       */
+      const stageChanged = layoutChanged || wallChanged;
+      if (isPlaying && !scheduleDriven && !outgoingNeverAdvances && !interruptNow && !stageChanged && !cutNow) {
         deferredRotation = true;
         deferredSuccessorId = itemIdentity(playlist[nextIdx]);
         console.log('#157: current item removed but still live — deferring rotation-out');
@@ -6972,6 +7418,10 @@
       // backfill duplicates of what the leader already recorded.
       // Preview never records proof-of-play. The shared offline queue also serves cached
       // startup playback before connect() has run, and playback during a network outage.
+      // A record left open by the previous item (its start was offline, its end was not) must never
+      // survive into this one, or a later offline end would queue it with the wrong content and a
+      // start time from hours ago.
+      offlinePlayOpen = null;
       if (!PREVIEW_MODE && !socket?.connected && (!wallConfig || wallConfig.is_leader) && shouldLogPlay(item)) {
         offlinePlayOpen = {
           content_id: item.content_id || null,
@@ -7040,8 +7490,18 @@
         const open = offlinePlayOpen; offlinePlayOpen = null;
         queueOfflinePlay(open, true);
       }
+      // Started offline, ended online: the server never saw the start, so a bare play_end would
+      // close nothing (or some older row). Queue it whole, as offline plays are, and flush now.
+      let endedViaQueue = false;
+      if (!bySkip && !PREVIEW_MODE && playlist[currentIndex] && socket?.connected && offlinePlayOpen) {
+        const open = offlinePlayOpen; offlinePlayOpen = null;
+        queueOfflinePlay(open, true);
+        flushOfflinePlays();
+        endedViaQueue = true;
+      }
+      offlinePlayOpen = null;
       // Send play_end for current (a skipped bundle's was already sent, as a retraction)
-      if (!bySkip && playlist[currentIndex] && socket?.connected) {
+      if (!bySkip && !endedViaQueue && playlist[currentIndex] && socket?.connected) {
         socket.emit('device:play-event', {
           device_id: config.deviceId,
           event: 'play_end',
@@ -7076,47 +7536,42 @@
 
     // Load YouTube IFrame API once. (ytApiReady / ytApiCallbacks are declared at the
     // top of the script alongside the other player state.)
-    //
+    // Load YouTube IFrame API once. (ytApiReady / ytApiCallbacks are declared at the
+    // top of the script alongside the other player state.)
     // Smart TV browsers (TCL, Hisense, older WebKit forks) often block or silently
-    // drop the external iframe_api script, so onYouTubeIframeAPIReady never fires.
-    // We set an 8-second timeout: if the API does not come up in time, every waiting
-    // callback is called with ytApiReady = 'fallback', so createYoutubeEmbed can
-    // mount a plain <iframe> instead of the full IFrame API player.
+    // drop the external iframe_api script. We settle on success, or fallback/fail on error/timeout.
     let ytApiFallbackTimer = null;
-    function loadYoutubeApi(cb) {
+    function loadYoutubeApi(cb, onFail) {
       if (ytApiReady) { cb(); return; }
-      ytApiCallbacks.push(cb);
+      ytApiCallbacks.push({ ok: cb, fail: onFail });
       if (!document.getElementById('yt-api-script')) {
         const tag = document.createElement('script');
         tag.id = 'yt-api-script';
         tag.src = 'https://www.youtube.com/iframe_api';
-        tag.onerror = () => {
+        let timer = null;
+        const settle = (ok) => {
+          clearTimeout(timer);
           if (ytApiFallbackTimer) { clearTimeout(ytApiFallbackTimer); ytApiFallbackTimer = null; }
-          if (!ytApiReady) {
-            console.warn('[YT] iframe_api script failed to load — switching to plain iframe fallback');
+          tag.onerror = null;
+          const pending = ytApiCallbacks;
+          ytApiCallbacks = [];
+          if (!ok) {
+            console.warn('[YT] YouTube IFrame API failed to load — switching to fallback');
+            try { tag.remove(); } catch (e) {}
+            try { if (window.YT && !window.YT.loaded) window.YT = undefined; } catch (e) {}
             ytApiReady = 'fallback';
-            ytApiCallbacks.forEach(fn => fn());
-            ytApiCallbacks = [];
+            pending.forEach(p => { try { if (p.ok) p.ok(); else if (p.fail) p.fail(); } catch (e) { console.error(e); } });
+            return;
           }
+          ytApiReady = true;
+          pending.forEach(p => { try { const fn = ok ? p.ok : p.fail; if (fn) fn(); } catch (e) { console.error(e); } });
+        };
+        tag.onerror = () => { if (!ytApiReady) settle(false); };
+        timer = setTimeout(() => { if (!ytApiReady) settle(false); }, 12000);
+        window.onYouTubeIframeAPIReady = () => {
+          settle(true);
         };
         document.head.appendChild(tag);
-        window.onYouTubeIframeAPIReady = () => {
-          if (ytApiFallbackTimer) { clearTimeout(ytApiFallbackTimer); ytApiFallbackTimer = null; }
-          ytApiReady = true;
-          ytApiCallbacks.forEach(fn => fn());
-          ytApiCallbacks = [];
-        };
-        // Timeout: if the API has not loaded in 8s (blocked by TV browser or firewall),
-        // fall back to a plain <iframe> so the video still plays.
-        ytApiFallbackTimer = setTimeout(() => {
-          ytApiFallbackTimer = null;
-          if (!ytApiReady) {
-            console.warn('[YT] iframe_api did not load within 8s — switching to plain iframe fallback');
-            ytApiReady = 'fallback';
-            ytApiCallbacks.forEach(fn => fn());
-            ytApiCallbacks = [];
-          }
-        }, 8000);
       }
     }
 
@@ -7227,6 +7682,20 @@
         container.appendChild(overlay);
       }
 
+      const shouldLoop = zoneMode ? !!opts.loop : playlist.length <= 1;
+      const itemMs = () => Math.max(1, Number(item.duration_sec) || 10) * 1000;
+      // Without "Play to end" the item's duration is its length, fullscreen as in zones and on Android:
+      // the clip loops until the timer moves the playlist on. Fullscreen used to ignore the duration and
+      // always wait for the video to end, so the same playlist ran differently on a web player.
+      const byDuration = !zoneMode && !shouldLoop && !!done && !item.play_to_end;
+      const loops = shouldLoop || byDuration;
+      // Armed BEFORE the API load: renderContent cleared advanceTimer, so if the IFrame API or the
+      // embed iframe never loads (offline) nothing else would ever move the playlist on. A duration
+      // item counts from its start, like an image. A play-to-end item gets a generous cap that
+      // onReady replaces with the real length + 3 s.
+      if (byDuration) setSafety(itemMs());
+      else if (!loops && done) setSafety(Math.max(itemMs(), 60000));
+
       loadYoutubeApi(() => {
         // Bail if a newer player was created while we waited for the API
         if (!alive()) return;
@@ -7247,9 +7716,6 @@
               return /localhost|127\.0\.0\.1/.test(o) ? '' : '&origin=' + encodeURIComponent(o);
             } catch { return ''; }
           })();
-          // Remove enablejsapi from fallback URL — it requires postMessage with the
-          // IFrame API and is exactly what the TV cannot do. Without it YouTube
-          // plays as a dumb embed without communication overhead.
           const fallbackSrc = 'https://www.youtube-nocookie.com/embed/' + videoId +
             '?autoplay=1&mute=' + muteParam + '&controls=0&rel=0&modestbranding=1' +
             '&loop=' + loopParam + (loopParam ? '&playlist=' + videoId : '') +
@@ -7260,22 +7726,21 @@
           iframe.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture');
           iframe.setAttribute('referrerpolicy', 'origin');
           iframe.setAttribute('allowfullscreen', '');
-          // Clear the div the IFrame API would have replaced and mount the raw iframe
           playerDiv.innerHTML = '';
           playerDiv.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%';
           playerDiv.appendChild(iframe);
-          // Safety-net: advance after the item's configured duration (no ENDED event in fallback)
           if (!shouldLoop && done) {
             const safeSec = Math.max(10, Number(item.duration_sec) || 30);
             setSafety(safeSec * 1000);
           }
           return;
         }
-        // ── Normal IFrame API path ───────────────────────────────────────────────
 
-        const shouldLoop = zoneMode ? !!opts.loop : playlist.length <= 1;
         let playStartTime = 0;
+        let liveArmed = false;
         let bufferRecoveryTimer = null;
+        // getVideoData() is undocumented but long-standing; any throw or a missing field means "not live".
+        const ytIsLive = (t) => { try { const d = t && t.getVideoData && t.getVideoData(); return !!(d && d.isLive); } catch { return false; } };
         activeYtPlayer = new YT.Player(playerDiv.id, {
           videoId: videoId,
           width: '100%',
@@ -7289,8 +7754,8 @@
             controls: 0,
             rel: 0,
             modestbranding: 1,
-            loop: shouldLoop ? 1 : 0,
-            playlist: shouldLoop ? videoId : undefined,
+            loop: loops ? 1 : 0,
+            playlist: loops ? videoId : undefined,
             playsinline: 1,
             enablejsapi: 1,
             origin: (() => { try { const o = window.location.origin; return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o) ? undefined : o; } catch { return undefined; } })(),
@@ -7319,13 +7784,17 @@
               // WebViews), advance from the reported duration + 3s slack. Cleared
               // on a real ENDED, on error, or on teardown. Skip when looping (a
               // single-item playlist intentionally loops forever).
-              if (!shouldLoop && done) {
+              if (!loops && done) {
                 let duration = 0;
                 try { duration = event.target.getDuration(); } catch {}
-                if (duration > 0) setSafety((duration + 3) * 1000);
+                // #828: a LIVE stream never sends ENDED, and its getDuration() is the time since the
+                // broadcast started, so "length + 3 s" held the screen for hours. Its item's duration is
+                // the only end it has. (The flag can be missing at onReady; PLAYING checks again.)
+                if (ytIsLive(event.target)) { liveArmed = true; setSafety(itemMs()); }
+                else if (duration > 0) setSafety((duration + 3) * 1000);
                 // #624 play to end: with no length to go on, the item's duration is the fallback,
                 // so a video whose ENDED never comes cannot hold the screen forever.
-                else if (item.play_to_end) setSafety(Math.max(1, Number(item.duration_sec) || 10) * 1000);
+                else if (item.play_to_end) setSafety(itemMs());
               }
               // #216: turn on YouTube captions when the content is flagged. loadModule
               // makes the CC module available, then setOption selects the language track.
@@ -7386,7 +7855,10 @@
               if (event.data === 1) {
                 playStartTime = Date.now();
                 if (bufferRecoveryTimer) { clearTimeout(bufferRecoveryTimer); bufferRecoveryTimer = null; }
-                if (!shouldLoop && done) {
+                // #828: the live flag often arrives with playback rather than at onReady. The timer
+                // counts from now, so a live item can run a little over its duration, never forever.
+                if (!liveArmed && !loops && done && ytIsLive(event.target)) { liveArmed = true; setSafety(itemMs()); }
+                else if (!loops && done) {
                   let duration = 0;
                   try { duration = event.target.getDuration(); } catch {}
                   if (duration > 0) setSafety((duration + 3) * 1000);
@@ -7412,7 +7884,7 @@
               }
               // YT.PlayerState.ENDED = 0 — advance to next video
               // Ignore ENDED if video played for less than 3 seconds (spurious during init)
-              if (event.data === 0 && !shouldLoop && done && (Date.now() - playStartTime) > 3000) {
+              if (event.data === 0 && !loops && done && (Date.now() - playStartTime) > 3000) {
                 clearSafety();
                 if (bufferRecoveryTimer) { clearTimeout(bufferRecoveryTimer); bufferRecoveryTimer = null; }
                 console.log('YouTube video ended:', item.filename);
@@ -7421,11 +7893,17 @@
             },
           },
         });
+      }, () => {
+        // The API could not load: skip the item like an unplayable video (onError). Fires only
+        // where an advance was armed above, so a one-item playlist or a sync follower stays put.
+        if (!alive() || !done || shouldLoop) return;
+        console.warn('YouTube API unavailable, skipping:', item.filename);
+        setSafety(2000);
       });
 
-      // Note: YouTube advancement is handled by onStateChange ENDED event.
-      // Do NOT use duration_sec timeout here — it defaults to 10s for assignments
-      // and would cut videos short. The YouTube player tells us when it's done.
+      // Advancement: with "Play to end" the video's ENDED (length + 3 s as the safety net); without it
+      // the item's duration (byDuration above). New YouTube items default to play to end, so the
+      // 10 s default duration only governs an item someone turned it off for, or one from before #624.
 
       return playerDiv;
     }
@@ -8022,10 +8500,17 @@
     function renderImageBuffered(item) {
       const src = imgSrcFor(item);
       const cached = imgPreloadCache[src];
+      // A newer render (alert, cut_now, stage change, skip) or teardown moves renderSeq while this
+      // image loads/decodes; a late swap or skip must then leave the newer content and its timer alone.
+      const mySeq = renderSeq;
+      const stale = () => renderSeq !== mySeq;
+      // A still-loading widget swap belongs to the item being left; it must not reveal over this one.
+      discardPendingSwap();
       let done = false, watchdog = null;
       const swap = (img) => {
         if (done) return; done = true;
         if (watchdog) clearTimeout(watchdog);
+        if (stale()) return;                      // superseded while loading: don't clobber the newer render
         delete imgPreloadCache[src];
         if (glTxAbort) glTxAbort(); // settle any in-flight wipe first — one transition at a time on the shared renderer
         const from = currentTexturableFrame(); // may be an outgoing <video> snapshot -> video→image wipes
@@ -8040,6 +8525,7 @@
       const fail = () => {
         if (done) return; done = true;
         if (watchdog) clearTimeout(watchdog);
+        if (stale()) return;                      // superseded: the newer item owns the advance timer
         // No element to inspect here: this is the load/watchdog failure path, so nothing decoded.
         // `fail` is already `done`-guarded, so it runs at most once per render.
         mediaFailureSkip(null, 'image', src);             // skip broken item; hold prior frame
@@ -8110,6 +8596,19 @@
     // so the element errors SRC_NOT_SUPPORTED (or stalls) and we lazily load the VENDORED hls.js
     // (server/player/hls.light.min.js — no CDN, works on an air-gapped LAN) and attach it. Every
     // failure path skips the item (P4), never a stuck decoder.
+    function audioCard(item) {
+      const card = document.createElement('div');
+      card.style.cssText = 'width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#111;color:#ddd;font:600 4vmin system-ui,sans-serif;text-align:center';
+      const note = document.createElement('div');
+      note.style.cssText = 'font-size:14vmin;line-height:1;opacity:.85';
+      note.textContent = '\u266A';
+      const title = document.createElement('div');
+      title.style.cssText = 'margin-top:3vmin;max-width:80vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+      title.textContent = String(item.filename || '').replace(/\.[a-z0-9]{2,4}$/i, '');
+      card.appendChild(note); card.appendChild(title);
+      return card;
+    }
+
     function hdmiInCard(item) {
       const card = document.createElement('div');
       card.style.cssText = 'width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#111;color:#ddd;font:600 4vmin system-ui,sans-serif;text-align:center';
@@ -8370,6 +8869,10 @@
         if (watchdog) clearTimeout(watchdog);
         if (stale()) { abandon(); return; }
         mediaFailureSkip(video, 'video(buffered)', src);   // skip broken clip; hold prior frame
+        // Then release it (mediaFailureSkip reads video.error first). This element was never
+        // mounted, so teardown never clears its src, 'emptied' never fires and a cached clip's
+        // blob: URL (up to 128 MB) leaked on every rotation past an undecodable file.
+        abandon();
       });
       // Watchdog caps the wait so a cold/slow clip hard-cuts (mount+play) instead of the boundary
       // hanging. 800ms — deliberately shorter than renderImageBuffered's 3s: a video either
@@ -8609,7 +9112,8 @@
       // sends it to a web player — this branch is the dashboard PREVIEW, which gets the whole
       // playlist. A card for the item's dwell instead of a <video src="hdmi://1"> that fails.
       const isHdmiIn = item.mime_type === 'video/hdmi-in';
-      const isVideo = !isYoutube && !isHls && !isHdmiIn && item.mime_type?.startsWith('video/');
+      const isAudio = isAudioMime(item.mime_type);
+      const isVideo = !isYoutube && !isHls && !isHdmiIn && (item.mime_type?.startsWith('video/') || isAudio);
       const isImage = item.mime_type?.startsWith('image/');
       const remoteUrl = item.remote_url;
       const serverUrl = config.serverUrl;
@@ -8655,6 +9159,10 @@
           if (!wallConfig && Number(item.video_prerotated) === 1 && cssQuarterTurn) {
             video.style.cssText = 'position:absolute;left:50%;top:50%;width:100vw;height:100vh;object-fit:contain;background:transparent;'
               + 'transform:translate(-50%,-50%) rotate(-' + cssQuarterTurn + 'deg)';
+          }
+          if (isAudio) {
+            mount.appendChild(audioCard(item));
+            video.style.cssText = 'position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
           }
           mount.appendChild(video);
           currentVideoEl = video;
@@ -9068,6 +9576,15 @@
       // #790: a buffered revision swap still loading belongs to what this zone showed before.
       if (div.__stWidgetSwap) { clearTimeout(div.__stWidgetSwap.timer); div.__stWidgetSwap = null; }
       if (div.__stWidgetEndListener) { window.removeEventListener('message', div.__stWidgetEndListener); div.__stWidgetEndListener = null; }
+      // #851: a crossfade layer still waiting for its content belongs to an item the zone has left.
+      // It was never visible (opacity 0), so drop it now: otherwise its reveal timer fades the
+      // skipped item in later, over a freeze HOLD or the next item, and its video plays meanwhile.
+      div.querySelectorAll('.zone-layer').forEach((l) => {
+        if (l.__stRevealed || l.parentNode !== div) return;
+        l.__stCancelled = true;
+        l.querySelectorAll('video').forEach(v => { try { destroyHls(v); v.onended = null; v.onerror = null; v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} });
+        try { l.remove(); } catch (e) { /* gone */ }
+      });
       div.__stIdx = null; div.__stItem = null;   // set again below once an item is chosen
       // #74/#75: skip items whose schedule excludes them now; idle the zone if none.
       const activeIdx = zoneNextActive(items, index, zone.id);
@@ -9094,13 +9611,88 @@
         if (multi) timers[zone.id] = setTimeout(advance, Math.max(1, Number(a.duration_sec) || 10) * 1000);
         return;
       }
-      // Tear down any prior media in this zone before swapping.
-      div.querySelectorAll('video').forEach(v => { try { destroyHls(v); v.onended = null; v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} });
-      if (!a.widget_id) div.innerHTML = '';
+      /*
+       * #851: an item with a Transition widget behind it crossfades in a zone too. The server
+       * already resolves transitions per zone (lib/transition-config.js) and sends `transition` on
+       * zone items; this function used to clear the zone and mount the next item, so adding a small
+       * clock zone to a layout turned the content zone's crossfade into a hard cut (and a blank
+       * frame while slow content loaded).
+       *
+       * The new item is built in a layer ON TOP of what the zone shows, revealed when its content
+       * has loaded (or after 2.5 s), faded in over durationMs, and only then is the old content torn
+       * down. Every effect is a plain crossfade here (the GL effects are fullscreen only). No
+       * transition, YouTube, HLS and the trigger overlay keep the hard cut below. Literals only:
+       * this function is extracted + eval'd in isolation by tests.
+       */
+      const zt = a.transition;
+      const fadeMs = (zt && Array.isArray(zt.effects) && zt.effects.length && !div.__stOverlay
+        && a.mime_type !== 'video/youtube' && a.mime_type !== 'video/hls' && div.children && div.children.length > 0)
+        ? Math.max(150, Math.min(3000, Number(zt.durationMs) || 800)) : 0;
+      let host = div;
+      if (fadeMs) {
+        const prior = Array.prototype.slice.call(div.children);
+        // The outgoing media stays on screen through the fade, but must not move the zone on, and
+        // its sound stops now: two soundtracks for up to 3 s is worse than a cut.
+        div.querySelectorAll('video').forEach(v => { try { v.onended = null; v.onerror = null; v.muted = true; } catch (e) {} });
+        const layer = document.createElement('div');
+        layer.className = 'zone-layer';
+        layer.style.opacity = '0';
+        layer.style.transition = `opacity ${fadeMs}ms ease`;
+        div.appendChild(layer);
+        host = layer;
+        let revealed = false;
+        const reveal = () => {
+          if (revealed) return;
+          revealed = true;
+          if (layer.__stCancelled || layer.parentNode !== div) return;   // the zone moved on, or a hard cut cleared it
+          const go = () => {
+            if (layer.__stCancelled || layer.parentNode !== div) return;
+            layer.__stRevealed = true;
+            layer.style.opacity = '1';
+            // A transparent item would show the old content through it at full strength, then drop
+            // it in one frame at the end. Fade the old content out under it instead.
+            if (a.transparent_bg) prior.forEach((c) => { try { if (c.style) { c.style.transition = `opacity ${fadeMs}ms ease`; c.style.opacity = '0'; } } catch (e) {} });
+            setTimeout(() => {
+              if (layer.parentNode !== div) return;
+              prior.forEach((c) => {
+                if (c.parentNode !== div) return;
+                try {
+                  const vids = c.tagName === 'VIDEO' ? [c] : Array.prototype.slice.call(c.querySelectorAll ? c.querySelectorAll('video') : []);
+                  vids.forEach(v => { try { destroyHls(v); v.onended = null; v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} });
+                  c.remove();
+                } catch (e) { /* already gone */ }
+              });
+            }, fadeMs + 50);
+          };
+          // Two frames: the layer must be painted at opacity 0 before the change, or nothing fades.
+          if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(go));
+          else setTimeout(go, 16);
+        };
+        // load/loadeddata/error don't bubble, but they do reach an ancestor's capture listener.
+        // An iframe inserted before its src/srcdoc is set (a bundle, while its document is fetched)
+        // fires `load` for about:blank first: that is not the content.
+        const onLoad = (e) => {
+          const t = e && e.target;
+          if (t && t.tagName === 'IFRAME' && !t.getAttribute('src') && !t.hasAttribute('srcdoc')) return;
+          reveal();
+        };
+        try {
+          layer.addEventListener('load', onLoad, true);
+          layer.addEventListener('loadeddata', reveal, true);
+          layer.addEventListener('error', reveal, true);
+        } catch (e) { /* reveal on the timer */ }
+        setTimeout(reveal, 2500);
+      } else {
+        // Tear down any prior media in this zone before swapping.
+        div.querySelectorAll('video').forEach(v => { try { destroyHls(v); v.onended = null; v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} });
+        div.innerHTML = '';
+      }
 
       const isYoutube = a.mime_type === 'video/youtube';
       const isHls = a.mime_type === 'video/hls';   // literal: showZoneItem is extracted + eval'd in isolation by a test
-      const isVideo = !isYoutube && !isHls && a.mime_type?.startsWith('video/');
+      // Audio plays as a picture-less clip (see isAudioMime). Inline test: this function is
+      // extracted + eval'd in isolation, so no helper call here.
+      const isVideo = !isYoutube && !isHls && (a.mime_type?.startsWith('video/') || a.mime_type?.startsWith('audio/'));
       const src = mediaUrl(a);
       const dur = (a.duration_sec || 10) * 1000;
 
@@ -9123,7 +9715,7 @@
           div.__stBundleReg = registerBundleFrame(iframe,
             (reg, reason) => zoneBundleSkip(reg, { zone, div, items, index, item: a, advance }, reason));
         }
-        div.appendChild(iframe);
+        host.appendChild(iframe);
         fetch(bundleUrl, { credentials: 'omit' })
           .then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status))))
           .then((html) => { if (iframe.isConnected !== false) iframe.srcdoc = html; })   // no isConnected on Chrome 53
@@ -9137,30 +9729,8 @@
         // Sandbox into a unique origin so widget scripts can't read window.parent
         // state (localStorage / JWT). allow-scripts keeps inline widget code running.
         iframe.setAttribute('sandbox', widgetSandboxAttr(a));
-        if (oldIframe) {
-          iframe.style.position = 'absolute';
-          iframe.style.top = '0';
-          iframe.style.left = '0';
-          iframe.style.width = '100%';
-          iframe.style.height = '100%';
-          iframe.style.opacity = '0';
-          iframe.style.transition = 'opacity 0.2s ease-in';
-          let swapped = false;
-          const doSwap = () => {
-            if (swapped) return;
-            swapped = true;
-            iframe.style.opacity = '1';
-            setTimeout(() => {
-              if (oldIframe && oldIframe.parentNode === div) {
-                try { div.removeChild(oldIframe); } catch (e) {}
-              }
-            }, 200);
-          };
-          iframe.addEventListener('load', () => setTimeout(doSwap, 50));
-          setTimeout(doSwap, 2500);
-        }
-        div.appendChild(iframe);
-        if (PREVIEW_MODE && a.widget_type === 'webpage') addWebpageNote(div); // #104
+        host.appendChild(iframe);
+        if (PREVIEW_MODE && a.widget_type === 'webpage') addWebpageNote(host); // #104
         const toEnd = !!a.play_to_end && multi;
         if (toEnd) {
           const onWidgetMsg = (ev) => {
@@ -9194,7 +9764,7 @@
         video.playsInline = true;
         video.loop = false;   // a live stream has no end
         video.style.cssText = `width:100%;height:100%;object-fit:${itemFit(a, zone)}`;
-        div.appendChild(video);
+        host.appendChild(video);
         attachHlsTo(video, src, { onFatal: () => { if (multi) { if (timers[zone.id]) clearTimeout(timers[zone.id]); timers[zone.id] = setTimeout(advance, 3000); } } });
         if (multi) {
           const dwell = Number(a.duration_sec) || 0;
@@ -9230,7 +9800,11 @@
          * was an opaque black box over the playlist, forever. Stated explicitly now rather than
          * falling out of a comparison against undefined.
          */
-        video.muted = div.__stOverlay ? false : (zone.sort_order > 0); // Only first zone has audio
+        // Only the first zone is heard; an item muted by the operator stays silent there too (it
+        // used to be ignored in a zone). applyMute re-resolves zone media per item, see below.
+        video.__stZoneItem = div.__stOverlay ? null : a;
+        video.__stZoneQuiet = !div.__stOverlay && zone.sort_order > 0;
+        video.muted = div.__stOverlay ? false : (video.__stZoneQuiet || !!a.muted);
         video.loop = !multi; // single-item zone loops; multi advances on end
         video.playsInline = true;
         video.style.cssText = `width:100%;height:100%;object-fit:${itemFit(a, zone)}`;
@@ -9244,7 +9818,7 @@
           video.onerror = advance;
           timers[zone.id] = setTimeout(advance, dur + 5000);
         }
-        div.appendChild(video);
+        host.appendChild(video);
         /*
          * ⚠️ AUTOPLAY IS NOT ENOUGH, and this branch had nothing else. The fullscreen path has
          * had a play()-with-muted-retry and a 2s kick for years; the zone path relied on the
@@ -9267,7 +9841,7 @@
         const img = document.createElement('img');
         img.src = src;
         img.style.cssText = `width:100%;height:100%;object-fit:${itemFit(a, zone)}`;
-        div.appendChild(img);
+        host.appendChild(img);
         if (multi) timers[zone.id] = setTimeout(advance, dur);
       }
     }
@@ -9914,7 +10488,11 @@
         const dy = ((r.top - cr.top) / cr.height) * H;
         const dw = (r.width / cr.width) * W;
         const dh = (r.height / cr.height) * H;
-        const el = zd.querySelector('video, img, iframe');
+        // #851: mid-crossfade a zone holds the old item and a layer over it. Draw the newest element
+        // that is on screen: a layer still waiting for its content (opacity 0) is not.
+        const el = Array.prototype.slice.call(zd.querySelectorAll('video, img, iframe'))
+          .filter((x) => { const l = x.closest ? x.closest('.zone-layer') : null; return !l || l.__stRevealed; })
+          .pop() || null;
         let drawn = false;
         if (el && el.tagName === 'IMG' && el.complete && el.naturalWidth > 0 && isMediaReadable(el)) {
           try { drawMediaFit(ctx, el, el.naturalWidth, el.naturalHeight, dx, dy, dw, dh, getComputedStyle(el).objectFit); drawn = true; } catch (e) {}

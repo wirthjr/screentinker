@@ -1,4 +1,5 @@
-import { connectSocket } from './socket.js';
+import { connectSocket, on as onSocket } from './socket.js';
+import { applyAccountPrefs } from './lib/account-prefs.js';
 import * as dashboard from './views/dashboard.js';
 import * as deviceDetail from './views/device-detail.js';
 import * as contentLibrary from './views/content-library.js';
@@ -18,12 +19,14 @@ import * as reviews from './views/reviews.js';
 import * as contentRequests from './views/requests.js';
 import * as videoWall from './views/video-wall.js';
 import * as liveCameras from './views/live-cameras.js';
+import * as mixer from './views/mixer.js';
 import * as reports from './views/reports.js';
 import * as audience from './views/audience.js';
 import * as servers from './views/servers.js';
 import * as noc from './views/noc.js';
 import * as triggers from './views/triggers.js';
 import * as qrCodes from './views/qr-codes.js';
+import * as queuePage from './views/queue.js';
 import * as experiments from './views/experiments.js';
 import * as socialFeeds from './views/social.js';
 import * as alerts from './views/alerts.js';
@@ -52,6 +55,7 @@ import * as playlists from './views/playlists.js';
 import * as workspaceMembers from './views/workspace-members.js';
 import * as forcePasswordChange from './views/force-password-change.js';
 import * as noWorkspace from './views/no-workspace.js';
+import { markWorkspaceJoined } from './workspace-joined.js';
 import * as siteCaches from './views/site-caches.js';
 import { applyBranding } from './branding.js';
 import { t } from './i18n.js';
@@ -216,6 +220,7 @@ async function consumeAcceptInvite(inviteId) {
     } catch (e) {
       console.warn('switchWorkspace after accept failed (non-fatal):', e.message);
     }
+    markWorkspaceJoined(result.workspace_id);
 
     // Stash the toast text in a scoped key (not a generic pending-toast
     // channel) so app boot below fires it after reload.
@@ -274,6 +279,7 @@ const NAV_LABEL_KEYS = {
   servers: 'nav.servers',
   triggers: 'nav.triggers',
   'qr-codes': 'nav.qr_codes',
+  queue: 'nav.queue',
   social: 'nav.social',
   alerts: 'nav.alerts',
   'site-caches': 'nav.site_caches',
@@ -356,6 +362,8 @@ async function refreshCurrentUser() {
     if (!res.ok) return;
     const fresh = await res.json();
     localStorage.setItem('user', JSON.stringify(fresh));
+    // Language and theme saved on the account follow the person to this browser (lib/account-prefs.js).
+    applyAccountPrefs(fresh);
     // Re-render the workspace switcher on every /me refresh - cheap, and keeps
     // the dropdown in sync if a workspace was added/removed in another tab.
     //
@@ -380,6 +388,9 @@ async function refreshCurrentUser() {
     // Guard against the login / change-password / already-there screens to avoid
     // a redirect loop.
     const hash = window.location.hash || '#/';
+    // And the other way: a workspace arrived (invite accepted, own workspace created, an admin added
+    // them) while the empty state is showing.
+    if (hash === '#/no-workspace' && !hasNoAccessibleWorkspace(fresh)) { window.location.hash = '#/'; return; }
     if (hasNoAccessibleWorkspace(fresh)
         && hash !== '#/no-workspace' && !hash.startsWith('#/login') && hash !== '#/change-password' && hash !== '#/delete-account') {
       window.location.hash = '#/no-workspace';
@@ -712,6 +723,13 @@ function route() {
     else if (hash === '#/templates' && link.dataset.view === 'templates') link.classList.add('active');
     else if ((hash === '#/data-sources' || hash.startsWith('#/data-sources/')) && link.dataset.view === 'data-sources') link.classList.add('active');
     else if ((hash.startsWith('#/wall') || hash === '#/walls') && link.dataset.view === 'walls') link.classList.add('active');
+    else if (hash === '#/mixer' && link.dataset.view === 'mixer') link.classList.add('active');
+    // Broadcast view's own menu: the desk is home there, and each section is a page of it.
+    else if (link.dataset.view && link.dataset.view.startsWith('bc-')) {
+      const section = hash.startsWith('#/mixer/') ? hash.split('/')[2] : (hash === '#/mixer' || ((hash === '#/' || hash === '' || hash === '#') && document.documentElement.classList.contains('ui-broadcast')) ? 'desk'
+        : hash === '#/screens' ? 'screens' : (hash === '#/settings' || hash.startsWith('#/settings/')) ? 'settings' : null);
+      if (section && link.dataset.view === 'bc-' + section) link.classList.add('active');
+    }
     else if (hash === '#/site-caches' && link.dataset.view === 'site-caches') link.classList.add('active');
     else if (hash === '#/live-cameras' && link.dataset.view === 'live-cameras') link.classList.add('active');
     else if (hash === '#/reports' && link.dataset.view === 'reports') link.classList.add('active');
@@ -732,7 +750,21 @@ function route() {
   });
 
   // Route to view
-  if (hash === '#/' || hash === '#' || hash === '') {
+  if ((hash === '#/' || hash === '#' || hash === '') && document.documentElement.classList.contains('ui-broadcast')) {
+    // Broadcast view: the desk is home. Screens and Settings are at the foot of its menu.
+    currentView = mixer;
+    mixer.render(app);
+  } else if ((hash === '#/mixer' || hash.startsWith('#/mixer/')) && !document.documentElement.classList.contains('has-broadcast')) {
+    // The mixer is for self-hosted instances; anywhere else its address is just the home page.
+    currentView = dashboard;
+    dashboard.render(app);
+  } else if (hash === '#/mixer' || hash.startsWith('#/mixer/')) {
+    currentView = mixer;
+    mixer.render(app, hash.split('/')[2] || 'desk');
+  } else if (hash === '#/screens') {
+    currentView = dashboard;
+    dashboard.render(app);
+  } else if (hash === '#/' || hash === '#' || hash === '') {
     currentView = dashboard;
     dashboard.render(app);
   } else if (hash.startsWith('#/device/')) {
@@ -795,6 +827,10 @@ function route() {
   } else if (hash === '#/qr-codes') {
     currentView = qrCodes;
     qrCodes.render(app);
+  } else if (hash === '#/queue') {
+    // "Now serving" queues (views/queue.js, docs/now-serving-queue.md).
+    currentView = queuePage;
+    queuePage.render(app);
   } else if (hash === '#/social') {
     currentView = socialFeeds;
     socialFeeds.render(app);
@@ -1146,7 +1182,8 @@ function updateBillingBanner(user) {
 
 function updateWidgetSandboxWarningBanner(user) {
   const existing = document.getElementById('widgetSandboxWarningBanner');
-  const disabled = !!user?.current_organization?.widget_sandbox_isolation_disabled;
+  // Hosted ignores the flag (always isolated), so the warning is only true on a self-hosted install.
+  const disabled = user?.self_hosted === true && !!user?.current_organization?.widget_sandbox_isolation_disabled;
   if (!disabled) { if (existing) existing.remove(); return; }
   if (existing) return;
   const bannersEl = document.getElementById('banners');
@@ -1250,6 +1287,9 @@ if (isAuthenticated()) {
 // Refresh the cached user on every route transition so plan/role changes
 // made by an admin propagate without requiring a re-login.
 window.addEventListener('hashchange', () => { if (isAuthenticated()) refreshCurrentUser(); });
+// A hand-over or a departure changed what this person may do in an organization (the server already
+// applies it on every request; only this page's copy of them is old): re-read it and redraw.
+onSocket('access-changed', () => { if (isAuthenticated()) refreshCurrentUser().then(() => { updateSidebarUser(); route(); }); });
 
 // Register PWA service worker
 if ('serviceWorker' in navigator) {

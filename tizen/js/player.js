@@ -141,6 +141,64 @@ function stNewSkipGuard() {
 })();
 
 /*
+ * "Now serving" chime (server/lib/queue/widget.js). The queue widget only ASKS, with
+ * {type:'st-queue-chime', volume, widget_id}; the rules are window.StQueueChime (js/queue-chime.js),
+ * this is WHO may ask and WHAT decides silence. Every widget-render frame (full screen, zone, wall
+ * zone) is registered when it is mounted, with a function that answers "is this frame silent now?"
+ * from the same rule its path applies to video: a wall follower, a wall zone this panel does not
+ * voice, the operator's live mute (device:mute-changed, noted by app.js through stNoteLiveMute) and
+ * the item's own flag. A message counts only when its source is a registered frame's window, so not
+ * another frame, not one the widget embeds, and not a frame already taken off the screen (a removed
+ * iframe has no contentWindow). The widget id in the message is not trusted: the registration says
+ * which item the frame is. Same behaviour as the web player's playQueueChime (server/player/index.html).
+ * window.__stChimeMediaVolume (set by app.js) is the media volume the chime is scaled by.
+ */
+var stChimeFrames = [];
+var stChimeGate = (typeof StQueueChime !== 'undefined') ? new StQueueChime.Gate() : null;
+var stChimeCtx = null;
+var stLiveMute = {};   // widget_id -> the operator's last live mute toggle for it
+function stRegisterChimeFrame(f, silentFn) {
+  for (var i = stChimeFrames.length - 1; i >= 0; i--) { if (!stChimeFrames[i].f.contentWindow) stChimeFrames.splice(i, 1); }
+  stChimeFrames.push({ f: f, silent: silentFn });
+  if (stChimeFrames.length > 32) stChimeFrames.shift();
+}
+function stNoteLiveMute(data) {
+  if (data && data.widget_id) stLiveMute[String(data.widget_id)] = !!data.muted;
+}
+function stLiveMuteFor(item) {
+  var id = item && item.widget_id ? String(item.widget_id) : '';
+  return id && Object.prototype.hasOwnProperty.call(stLiveMute, id) ? stLiveMute[id] : null;
+}
+function stChimeMediaVolume() {
+  try { return typeof window.__stChimeMediaVolume === 'function' ? window.__stChimeMediaVolume() : null; } catch (e) { return null; }
+}
+function stQueueChime(reg, data) {
+  var d = StQueueChime.decide({
+    silent: reg.silent(), volume: data.volume, mediaVolume: stChimeMediaVolume(), now: Date.now(), gate: stChimeGate,
+  });
+  if (!d.play) return;
+  if (!stChimeCtx) {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    stChimeCtx = new AC();
+  }
+  StQueueChime.play(stChimeCtx, d.level);
+}
+(function () {
+  if (typeof window === 'undefined' || !window.addEventListener) return;
+  window.addEventListener('message', function (ev) {
+    if (typeof StQueueChime === 'undefined' || !ev || !ev.source || !StQueueChime.isChimeMessage(ev.data)) return;
+    for (var i = 0; i < stChimeFrames.length; i++) {
+      var r = stChimeFrames[i];
+      if (r.f.contentWindow && r.f.contentWindow === ev.source && r.f.isConnected !== false) {
+        try { stQueueChime(r, ev.data); } catch (e) { /* sound is optional; never disturb playback */ }
+        return;
+      }
+    }
+  });
+})();
+
+/*
  * A HOLD item (server/lib/hold-item.js): show nothing new for the item's duration.
  *   hold://blank   the screen / zone goes to its background
  *   hold://freeze  the outgoing picture stays up, paused
@@ -151,6 +209,39 @@ function stNewSkipGuard() {
 var HOLD_MIME = 'application/x-st-hold';
 function stIsHold(it) { return !!(it && it.mime_type === HOLD_MIME); }
 function stHoldMode(it) { return it && it.remote_url === 'hold://freeze' ? 'freeze' : 'blank'; }
+
+/*
+ * An uploaded audio file (MP3, M4A, Ogg, WAV, FLAC). Uploads have always accepted these, but no
+ * branch here played them: full screen they fell to "unknown -> skip", in a zone to an empty div.
+ * It now plays like a clip (same mute, error skip, advance on end, loop when alone) on an HTML5
+ * <video> element, NOT AVPlay and NOT a separate <audio> element:
+ *   - AVPlay exists here only to rotate the hardware video plane for portrait (#170). Audio has no
+ *     picture to rotate, and an AVPlay session would show its black #avPlayer plane over the card
+ *     and leave currentVideoEl null (no live mute, no wall drift-correct).
+ *   - a <video> is what every existing teardown already looks for (clearStage, screen off, screen
+ *     share, hold freeze, wall-zone release all query 'video'), so nothing can keep sounding after
+ *     the item leaves. A media element with no video track paints nothing.
+ * Full screen it sits on stAudioCard so the screen is not an empty frame; in a zone it has no
+ * picture. Mirrors the web player (server/player/index.html isAudioMime / audioCard).
+ */
+function stIsAudio(it) { return !!(it && typeof it.mime_type === 'string' && it.mime_type.indexOf('audio/') === 0); }
+var ST_AUDIO_EL_CSS = 'position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
+function stAudioTitle(item) { return String((item && (item.filename || item.title)) || '').replace(/\.[a-z0-9]{2,4}$/i, ''); }
+function stAudioCard(item) {
+  var card = document.createElement('div');
+  card.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:-webkit-flex;display:flex;'
+    + '-webkit-flex-direction:column;flex-direction:column;-webkit-align-items:center;align-items:center;'
+    + '-webkit-justify-content:center;justify-content:center;background:#111;color:#ddd;'
+    + 'font:600 4vmin sans-serif;text-align:center';
+  var note = document.createElement('div');
+  note.style.cssText = 'font-size:14vmin;line-height:1;opacity:.85';
+  note.textContent = '\u266A';
+  var title = document.createElement('div');
+  title.style.cssText = 'margin-top:3vmin;max-width:80%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+  title.textContent = stAudioTitle(item);
+  card.appendChild(note); card.appendChild(title);
+  return card;
+}
 
 /*
  * The CANONICAL clock-slot rule shared by group sync and wall zones — and by the web and Android
@@ -382,6 +473,8 @@ PlaylistPlayer.prototype.preloadVideo = function (idx) {
   if (this.preloadIdx === idx) return;   // already handled this boundary
   var item = this.items[idx];
   if (!item) return;
+  // Audio is not warmed either: there is no black hold to hide (its card mounts at once), and
+  // renderAudio never takes a preload, so a warmed element would only hold a decoder.
   if ((item.mime_type || '').indexOf('video/') !== 0) { this.preloadIdx = idx; this.preloadEl = null; return; }
   // 3.0 TV-safe video: only the plain <video> path takes a preload; warming a file the flat layer,
   // AVPlay or a note will handle instead only costs a decoder.
@@ -967,6 +1060,7 @@ PlaylistPlayer.prototype.playCurrent = function () {
     if (item.widget_id && !item.content_id) return this.renderWidget(item, single);
     if (isBundle) return this.renderBundle(item, single);
     if (mime.indexOf('video/') === 0) return this.renderVideo(item, single);
+    if (stIsAudio(item)) return this.renderAudio(item, single);
     if (mime.indexOf('image/') === 0) return this.renderImage(item, single);
     // Fallback: a remote_url with unknown mime -> try iframe
     if (item.remote_url) return this.renderFrame(item.remote_url, single ? 0 : this.durationMs(item));
@@ -1441,6 +1535,37 @@ PlaylistPlayer.prototype.renderVideoFlat = function (item, single) {
   }
 };
 
+/*
+ * An audio item full screen (see stIsAudio): the "now playing" card plus a 1px media element with
+ * the plain-<video> rules of renderVideo below. Every orientation takes this path: the card is in
+ * #stage, which CSS rotates for portrait, and an audio-only element has no hardware plane to black
+ * out, so StVideoPlan / AVPlay / the flat layer never apply. A hard cut: there is no frame to
+ * composite a transition from or into.
+ */
+PlaylistPlayer.prototype.renderAudio = function (item, single) {
+  var self = this;
+  var url = this.contentUrl(item);
+  if (!url) { this.skipSoon(); return; }
+  this.stage.appendChild(stAudioCard(item));
+  var v = document.createElement('video');
+  this.currentVideoEl = v; // live mute, volume keys, wall leader position / follower drift-correct
+  v.autoplay = true; v.muted = true; v.setAttribute('playsinline', ''); v.preload = 'auto';
+  v.loop = single; // single item loops; multi advances on end
+  v.onended = function () { if (!single) self.advance(); };
+  v.onerror = function () { self.skipSoon(); };
+  v.style.cssText = ST_AUDIO_EL_CSS;
+  v.src = url;
+  this.stage.appendChild(v);
+  var p = v.play(); if (p && p.catch) p.catch(function () {});
+  // Same mute rule as a clip (#129): warm muted, then the item's flag; a wall follower stays silent.
+  var applyMute = function () { try { v.muted = self.wallFollower ? true : !!item.muted; } catch (e) {} };
+  v.addEventListener('playing', applyMute, { once: true });
+  if (!single) {
+    var secs = Number(item.content_duration || item.duration_sec) || this.DEFAULT_DURATION;
+    this.schedule((secs + 5) * 1000);                        // safety net if 'ended' never fires
+  }
+};
+
 PlaylistPlayer.prototype.renderVideo = function (item, single) {
   // 3.0 TV-safe video (js/video-plan.js): a portrait screen plays an already-turned file — the
   // server's copy of a tall video, or an original marked pre-rotated — unrotated, full-screen.
@@ -1586,6 +1711,15 @@ PlaylistPlayer.prototype.renderWidget = function (item, single) {
   setTimeout(reveal, 4000); // fallback: reveal even if a blocked widget never fires load
   f.src = src;
   this.stage.appendChild(f);
+  // "Now serving" chime: silent for a wall follower, under the operator's live mute or the item's
+  // own, and once this frame's item is no longer the one playing (the anti-flash swap above keeps
+  // the outgoing frame mounted for a moment; it must not chime for a screen that has moved on).
+  stRegisterChimeFrame(f, function () {
+    if (self.wallFollower) return true;
+    var cur = self.getCurrentItem();
+    if (!cur || cur !== item) return true;
+    return StQueueChime.silent({ follower: false, liveMuted: stLiveMuteFor(item), itemMuted: !!item.muted });
+  });
   if (!single) this.schedule(this.durationMs(item));
 };
 
@@ -1817,6 +1951,7 @@ ZoneRenderer.prototype.render = function (layout, assignments) {
       x: zrNum(z.x_percent, 0), y: zrNum(z.y_percent, 0),
       w: zrNum(z.width_percent, 100), h: zrNum(z.height_percent, 100),
       z: zrNum(z.z_index, 0),
+      sort: zrNum(z.sort_order, 0),   // the first zone (0) is the one that may sound, as on the web player
       fit: z.fit_mode || 'cover'
     };
   });
@@ -2005,7 +2140,10 @@ ZoneRenderer.prototype.showItem = function (zone, list, index) {
         });
       }
     } else if (a.widget_type || (a.widget_id && !a.content_id)) {
-      zone.el.appendChild(zrFrame(this.getBase() + '/api/widgets/' + a.widget_id + '/render' + (this.getDeviceId() ? '?device=' + encodeURIComponent(this.getDeviceId()) : '?d=') + '&rev=' + (a.widget_rev || 0) + (a.transparent_bg ? '&transparent=1' : '')));
+      var wf = zrFrame(this.getBase() + '/api/widgets/' + a.widget_id + '/render' + (this.getDeviceId() ? '?device=' + encodeURIComponent(this.getDeviceId()) : '?d=') + '&rev=' + (a.widget_rev || 0) + (a.transparent_bg ? '&transparent=1' : ''));
+      zone.el.appendChild(wf);
+      // "Now serving" chime: the zone item's live mute, then its own flag (zones are never a wall).
+      stRegisterChimeFrame(wf, function () { return StQueueChime.silent({ follower: false, liveMuted: stLiveMuteFor(a), itemMuted: !!a.muted }); });
       if (multi) this.scheduleAdvance(zone, dur, advance);
     } else if (mime === BUNDLE_MIME) {
       // A zone bundle is the same server-flattened document as the fullscreen one, sandboxed for
@@ -2017,15 +2155,21 @@ ZoneRenderer.prototype.showItem = function (zone, list, index) {
       zone.bundleReg = stRegisterBundleFrame(bf, function (reg, reason) { self._zoneBundleSkip(reg, zone, list, activeIdx, a, advance, reason); });
       zone.el.appendChild(bf);
       if (multi) this.scheduleAdvance(zone, dur, advance);
-    } else if (mime.indexOf('video/') === 0) {
+    } else if (mime.indexOf('video/') === 0 || stIsAudio(a)) {
+      // An audio item is a clip with no picture (see stIsAudio). Unlike a zone video it is HEARD,
+      // but only in the FIRST zone (sort_order 0), the web player's rule, so two zones never play
+      // over each other. It warms muted (TV autoplay) and then takes the item's own mute.
+      var isAud = stIsAudio(a);
       var v = document.createElement('video');
       v.className = zrFitClass(a.fit_mode || zone.fit);
+      if (isAud) v.style.cssText = ST_AUDIO_EL_CSS;
       // Zone videos are muted: TV web autoplay needs muted, and overlapping zone audio
       // is rarely intended. (Single-zone fullscreen handles audio in PlaylistPlayer.)
       v.autoplay = true; v.muted = true; v.setAttribute('playsinline', '');
       v.loop = !multi; // single-item zone loops; multi advances on end
       v.onended = function () { if (multi) advance(); };
       v.onerror = function () { if (multi) self.scheduleAdvance(zone, 2000, advance); };
+      if (isAud && !(zone.sort > 0)) v.addEventListener('playing', function () { try { v.muted = !!a.muted; } catch (e) {} }, { once: true });
       v.src = this.contentUrl(a);
       zone.el.appendChild(v);
       this.videos[zone.id] = v;
@@ -2545,7 +2689,7 @@ WallZoneRenderer.prototype.tick = function () {
     // A video CLIP remounts each pass of the loop (cycle), so a one-slot zone restarts its clip at the
     // boundary instead of holding the ended clip's last frame forever. Not live, not images/widgets.
     var mime = (item && item.mime_type) || '';
-    var isClip = mime.indexOf('video/') === 0 && mime !== WZ_LIVE_MIME;
+    var isClip = (mime.indexOf('video/') === 0 && mime !== WZ_LIVE_MIME) || stIsAudio(item);
     var key = t.index + '|' + WallZoneRenderer.itemKey(item) + (isClip ? '|c' + t.cycle : '');
     if (key !== zs.key) {
       this.mount(zs, item, t, items[t.prevIndex]);
@@ -2569,7 +2713,11 @@ WallZoneRenderer.prototype.element = function (zs, a, opts) {
   var fit = WallZoneRenderer.fit(a, zs.zone);
   if (stIsHold(a)) return null;   // never a URL: hold://… has no file
   if (a.widget_id && !a.content_id) {
-    return { el: zrFrame(this.getBase() + '/api/widgets/' + a.widget_id + '/render' + (this.getDeviceId() ? '?device=' + encodeURIComponent(this.getDeviceId()) : '?d=') + '&rev=' + (a.widget_rev || 0) + (a.transparent_bg ? '&transparent=1' : '')), video: null };
+    var wzf = zrFrame(this.getBase() + '/api/widgets/' + a.widget_id + '/render' + (this.getDeviceId() ? '?device=' + encodeURIComponent(this.getDeviceId()) : '?d=') + '&rev=' + (a.widget_rev || 0) + (a.transparent_bg ? '&transparent=1' : ''));
+    // "Now serving" chime: the wall's audio rule (one panel voices each zone), then the live mute
+    // and the item's flag, exactly as WallZoneRenderer.muted decides for this zone's video.
+    stRegisterChimeFrame(wzf, function () { return StQueueChime.silent({ follower: !zs.audio, liveMuted: stLiveMuteFor(a), itemMuted: !!a.muted }); });
+    return { el: wzf, video: null };
   }
   if (mime === BUNDLE_MIME) {
     var bf = zrFrame(this.getBase() + '/api/content/' + a.content_id + '/bundle?rev=' + (a.content_rev || 0) + (a.transparent_bg ? '&transparent=1' : ''));
@@ -2586,10 +2734,15 @@ WallZoneRenderer.prototype.element = function (zs, a, opts) {
     return { el: img, video: null };
   }
   // YouTube cannot be clock-aligned and HDMI IN is not a Tizen source: the zone shows its background.
-  if (mime.indexOf('video/') === 0 && mime !== 'video/youtube' && mime !== 'video/hdmi-in') {
+  // Audio is a clip with no picture (see stIsAudio): clock-aligned and voiced by the audio_zones
+  // rule like any clip. A freeze after it has no last frame to keep, so the zone shows its background.
+  var isAudio = stIsAudio(a);
+  if (isAudio && opts && opts.frozenAtEnd) return null;
+  if (isAudio || (mime.indexOf('video/') === 0 && mime !== 'video/youtube' && mime !== 'video/hdmi-in')) {
     var v = document.createElement('video');   // ⚠️ never AVPlay in a wall zone (see the header)
     v.className = fit;
     v.style.objectFit = fit;
+    if (isAudio) v.style.cssText = ST_AUDIO_EL_CSS;
     v.setAttribute('playsinline', '');
     v.preload = 'auto';
     v.muted = WallZoneRenderer.muted(zs.audio, a);

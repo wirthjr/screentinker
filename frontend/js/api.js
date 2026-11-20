@@ -56,7 +56,7 @@ export function requestError(status, body) {
   }
   return err;
 }
-const PLAN_LIMIT_CODES = new Set(['DEVICE_LIMIT', 'STORAGE_LIMIT', 'FEATURE_LOCKED']);
+const PLAN_LIMIT_CODES = new Set(['DEVICE_LIMIT', 'STORAGE_LIMIT', 'FEATURE_LOCKED', 'TRIAL_SCREEN_USED']);
 
 export function getAuthHeaders() {
   const token = localStorage.getItem('token');
@@ -473,11 +473,14 @@ export const api = {
   // #150: fingerprint-keyed settings snapshots of previously-removed devices (this workspace),
   // and the re-adopt action that applies a snapshot onto a newly-paired device.
   getRemovedDevices: () => request('/devices/removed'),
-  reAdoptDevice: (id, fingerprint) => request(`/devices/${id}/re-adopt`, { method: 'POST', body: JSON.stringify({ fingerprint }) }),
+  reAdoptDevice: (id, ref) => request(`/devices/${id}/re-adopt`, { method: 'POST', body: JSON.stringify({ ref }) }),
   setDevicePin: (id, body) => request(`/devices/${id}/settings-pin`, { method: 'POST', body: JSON.stringify(body) }),
 
   // #109 PiP overlay: push/clear a floating overlay on a device or group. `id` may be a
   // device id OR a group id (the server resolves + expands). Needs full scope (no-op for JWT).
+  // The vision mixer (views/mixer.js) drives several APIs from one page: the desk, stream
+  // outputs, overlays, cameras and screen commands. One door, so every call gets the same errors.
+  desk: (path, opts) => request(path, opts),
   sendPip: (id, opts) => request('/pip', { method: 'POST', body: JSON.stringify({ device_id: id, ...opts }) }),
   clearPip: (id, pipId) => request('/pip/clear', { method: 'POST', body: JSON.stringify({ device_id: id, pip_id: pipId || undefined }) }),
 
@@ -977,6 +980,9 @@ export const api = {
 
   // Slice 2C - accept a workspace invite by id (post-auth flow)
   acceptInvite: (inviteId) => request(`/auth/accept-invite/${inviteId}`, { method: 'POST' }),
+  // The no-workspace screen: invites addressed to me, and "create my own workspace instead".
+  getMyInvites: () => request('/auth/my-invites'),
+  createOwnWorkspace: () => request('/auth/own-workspace', { method: 'POST' }),
 
   // Admin-provisioned user creation (#10). data: { email, name, password,
   // workspaceId, role, mustChangePassword }
@@ -1001,7 +1007,7 @@ export const api = {
   adminStaleAccounts: (days) => request(`/admin/cleanup/stale-accounts?days=${encodeURIComponent(days)}`),
   adminPurgeStale: (body) => request('/admin/cleanup/stale-accounts', { method: 'POST', body: JSON.stringify(body) }),
   adminWarnStale: (body) => request('/admin/cleanup/stale-accounts/warn', { method: 'POST', body: JSON.stringify(body) }),
-  adminDeleteOrg: (id) => request(`/admin/orgs/${id}`, { method: 'DELETE' }),
+  adminDeleteOrg: (id, opts = {}) => request(`/admin/orgs/${id}`, { method: 'DELETE', ...(opts.acknowledge_stripe ? { body: JSON.stringify({ acknowledge_stripe: true }) } : {}) }),
   // #talk: per-org talk flag + optional per-org ICE (STUN/TURN) override. data = { talk_enabled, ice_servers }.
   adminSetOrgTalk: (id, data) => request(`/admin/orgs/${id}/talk`, { method: 'PUT', body: JSON.stringify(data) }),
   adminDeleteWorkspace: (id) => request(`/admin/workspaces/${id}`, { method: 'DELETE' }),
