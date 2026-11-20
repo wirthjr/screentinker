@@ -1355,6 +1355,7 @@ git stash
 git checkout -b update-segura-arco-${latVer}
 git fetch upstream --tags
 git merge ${latVer}
+node scripts/persist-arco-i18n.js
 git stash pop`;
   }
 }

@@ -438,7 +438,7 @@ async function openNewDeckModal(container) {
       <div class="modal-body" style="padding:24px;display:flex;flex-direction:column;gap:16px">
         <div>
           <label style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">${esc(t('slides.deck_name_label'))}</label>
-          <input type="text" id="deckNameInput" class="input" style="width:100%" placeholder="${esc(t('slides.deck_name_placeholder'))}" value="New Slide Deck">
+          <input type="text" id="deckNameInput" class="input" style="width:100%" placeholder="${esc(t('slides.deck_name_placeholder'))}" value="${esc(t('slides.default_deck_name'))}">
         </div>
         <p style="margin:0;font-size:13px;color:var(--text-muted)">${esc(t('signs.slides_modal_hint'))} <a href="#/signs?from=slides" data-sign-link>${esc(t('signs.new_from_template'))} &rarr;</a></p>
         <div>
@@ -482,7 +482,7 @@ async function openNewDeckModal(container) {
   overlay.querySelector('[data-sign-link]').addEventListener('click', close);
 
   overlay.querySelector('#submitNewDeckBtn').onclick = async () => {
-    const name = overlay.querySelector('#deckNameInput').value.trim() || 'New Slide Deck';
+    const name = overlay.querySelector('#deckNameInput').value.trim() || t('slides.default_deck_name');
     const tpl = overlay.querySelector('input[name="deckTpl"]:checked').value;
 
     let initialSlide;
@@ -667,9 +667,9 @@ function renderEditor(container) {
         <input id="aiPrompt" class="input" style="flex:1;min-width:220px;margin:0"
                placeholder="${esc(t('slides.ai.placeholder'))}" maxlength="500">
         <button class="btn btn-secondary btn-sm" id="aiGenBtn">${esc(t('slides.ai.generate'))}</button>
-        <button class="btn btn-secondary btn-sm" id="aiBgBtn" title="Generate a background image from the same prompt">Generate background</button>
+        <button class="btn btn-secondary btn-sm" id="aiBgBtn" title="${esc(t('slides.ai.bg_tip'))}">${esc(t('slides.ai.bg_btn'))}</button>
         <button class="btn btn-secondary btn-sm" id="aiLayerBtn"
-          title="Generate a background plus separate cut-out objects, each with its own entrance. Uses several image generations.">Generate layers</button>
+          title="${esc(t('slides.ai.layers_tip'))}">${esc(t('slides.ai.layers_btn'))}</button>
         <button class="btn-icon" id="aiCfgBtn" title="${esc(t('slides.ai.settings'))}" aria-label="${esc(t('slides.ai.settings'))}" style="padding:4px 8px">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="3"/>
@@ -754,13 +754,13 @@ function renderEditor(container) {
     </div>`;
 
   container.querySelector('#deckNameHeaderInput').addEventListener('input', (e) => {
-    state.deck.name = e.target.value.trim() || 'Untitled Deck';
+    state.deck.name = e.target.value.trim() || t('slides.default_deck_name');
     state.dirty = true;
-    container.querySelector('#deckStatus').textContent = 'Unsaved changes';
+    container.querySelector('#deckStatus').textContent = t('slides.deck_status_unsaved');
   });
 
   container.querySelector('#backBtn').addEventListener('click', async () => {
-    if (state.dirty && !confirm('Leave without saving? Your changes will be lost.')) return; // eslint-disable-line no-alert
+    if (state.dirty && !confirm(t('slides.leave_unsaved_confirm'))) return; // eslint-disable-line no-alert
     state.deck = null;
     // Opened from a #/slides?deck= link: drop the parameter, or render would reopen the same deck.
     if (window.location.hash.startsWith('#/slides?')) history.replaceState(null, '', '#/slides');
@@ -785,10 +785,10 @@ function renderEditor(container) {
   container.querySelector('#previewBtn').addEventListener('click', () => {
     const d = state.deck;
     if (!d || !d.playlist_id) {
-      showToast('Publish the deck first — preview plays the deck\'s playlist, which Publish creates.', 'error');
+      showToast(t('slides.preview_publish_required'), 'error');
       return;
     }
-    if (state.dirty && !confirm('This deck has unsaved changes. Preview shows the last PUBLISHED version — continue?')) return; // eslint-disable-line no-alert
+    if (state.dirty && !confirm(t('slides.preview_unsaved_confirm'))) return; // eslint-disable-line no-alert
     window.open(`/player?preview=1&playlist=${encodeURIComponent(d.playlist_id)}`, '_blank', 'noopener');
   });
   container.querySelector('#pubBtn').addEventListener('click', () => publish(container));
@@ -2805,14 +2805,14 @@ async function save(container) {
     if (snapshot() !== sent || gesture) {
       state.deck = { ...fresh, name: d.name, doc: d.doc };
       renderStatus(container);
-      showToast('Saved', 'success');
+      showToast(t('slides.saved'), 'success');
       return;
     }
     state.deck = fresh; state.dirty = false;
     // What the server stored is now the current state, not an edit to undo.
     undoHistory.rebase(snapshot());
     paintAll(container);
-    showToast('Saved', 'success');
+    showToast(t('slides.saved'), 'success');
   } catch (e) {
     showToast(e.message || 'Could not save', 'error');
   } finally { state.saving = false; }
@@ -2830,7 +2830,7 @@ async function publish(container) {
     const n = out.published ? out.published.slides : state.deck.doc.slides.length;
     // ⚠️ Says what actually happened, including that it is now a playlist — an operator who does not
     // know that has no idea where to go to put these on a screen.
-    showToast(`Published ${n} slide${n === 1 ? '' : 's'} to a playlist`, 'success');
+    showToast(n === 1 ? t('slides.published_toast_one') : t('slides.published_toast_other', { n }), 'success');
   } catch (e) {
     showToast(e.message || 'Could not publish', 'error');
   }
@@ -2972,9 +2972,7 @@ async function aiGenerateLayered(container) {
    * ⚠️ ASKED, NOT ASSUMED. Every other button here costs at most one generation; this one costs
    * four and replaces the whole slide. Both of those are surprises worth one click to avoid.
    */
-  if (!window.confirm(
-    `Generate a layered slide?\n\nThis makes ${OBJECTS + 1} images on your image endpoint `
-    + '(one background and one per object) and replaces the current slide.')) return;
+  if (!window.confirm(t('slides.ai.layered_confirm', { count: OBJECTS + 1 }))) return;
 
   // Same identity trick as the background button: this takes a minute and the operator can move.
   const target = state.deck.doc.slides[state.si];
@@ -2982,7 +2980,7 @@ async function aiGenerateLayered(container) {
   aiLayerBusy = true;
   btn.disabled = true;
   const label = btn.textContent;
-  btn.textContent = 'Generating…';
+  btn.textContent = t('slides.ai.generating');
   say(`Generating ${OBJECTS + 1} images and cutting the objects out — this takes a few minutes.`);
   try {
     const out = await api.aiGenerateLayered(prompt, aspectPixels(), OBJECTS);

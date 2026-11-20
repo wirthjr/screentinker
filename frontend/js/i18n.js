@@ -5,7 +5,9 @@ import en from './i18n/en.js';
 import es from './i18n/es.js';
 import fr from './i18n/fr.js';
 import de from './i18n/de.js';
-import pt from './i18n/pt.js';
+import ptBase from './i18n/pt.js';
+import ptArco from './arco/pt-arco.js';
+const pt = { ...ptBase, ...ptArco };
 import hi from './i18n/hi.js';
 import it from './i18n/it.js';
 import ja from './i18n/ja.js';
@@ -17,6 +19,7 @@ const fallback = en;
 const registry = { en, es, fr, de, pt, hi, it, ja, zh, nl, da };
 
 let currentLang = localStorage.getItem('rd_lang') || navigator.language?.split('-')[0] || 'en';
+if (currentLang === 'pt-BR' || currentLang === 'pt-br') currentLang = 'pt';
 if (!registry[currentLang]) currentLang = 'en';
 
 function lookup(key) {
@@ -90,6 +93,7 @@ export function subscribe(fn) {
 }
 
 export function setLanguage(lang) {
+  if (lang === 'pt-BR' || lang === 'pt-br') lang = 'pt';
   if (!registry[lang] || lang === currentLang) return;
   currentLang = lang;
   localStorage.setItem('rd_lang', lang);
@@ -105,14 +109,14 @@ export function getLanguage() {
 
 export function getAvailableLanguages() {
   return [
+    { code: 'pt', name: 'Português (Brasil)' },
     { code: 'en', name: 'English' },
+    { code: 'es', name: 'Español' },
     { code: 'ja', name: '日本語' },
     { code: 'zh', name: '简体中文' },
-    { code: 'es', name: 'Español' },
     { code: 'fr', name: 'Français' },
     { code: 'it', name: 'Italiano' },
     { code: 'de', name: 'Deutsch' },
-    { code: 'pt', name: 'Português' },
     { code: 'hi', name: 'हिन्दी' },
     { code: 'nl', name: 'Nederlands' },
     { code: 'da', name: 'Dansk' },
