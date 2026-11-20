@@ -1326,8 +1326,37 @@ export function updateVersionIndicator({ version, latest_version, update_availab
   try { if (version) window.__ST_VERSION = version; } catch (_) { /* non-fatal */ }
   const label = document.getElementById('versionLabel');
   const badge = document.getElementById('versionBadge');
+  const arcoBtn = document.getElementById('arcoUpdateBtn');
   if (label) label.textContent = version ? 'v' + version : '-';
   if (badge) badge.hidden = !update_available;
+  if (arcoBtn) arcoBtn.hidden = !update_available;
+
+  // Atualiza dados no modal de atualização segura Arco Indoor
+  const curVer = version ? 'v' + version : 'v3.1.4';
+  const latVer = latest_version ? (String(latest_version).startsWith('v') ? String(latest_version) : 'v' + latest_version) : 'v3.1.4';
+
+  const curVerEl = document.getElementById('arcoCurrentVer');
+  const latVerEl = document.getElementById('arcoLatestVer');
+  const gitCmdsEl = document.getElementById('arcoGitCmds');
+  const backupBtn = document.getElementById('arcoBackupBtn');
+
+  if (curVerEl) curVerEl.textContent = curVer;
+  if (latVerEl) latVerEl.textContent = latVer;
+
+  if (backupBtn) {
+    const token = localStorage.getItem('token') || '';
+    backupBtn.href = `/api/status/backup?token=${encodeURIComponent(token)}`;
+  }
+
+  if (gitCmdsEl) {
+    gitCmdsEl.textContent =
+`cd screentinker
+git stash
+git checkout -b update-segura-arco-${latVer}
+git fetch upstream --tags
+git merge ${latVer}
+git stash pop`;
+  }
 }
 
 // Show loading state while first poll resolves
@@ -1413,3 +1442,41 @@ document.addEventListener('click', (e) => {
   const modal = document.getElementById(id);
   if (modal) modal.style.display = 'none';
 });
+
+// Modal e botão de Atualização Segura Arco Indoor
+const arcoUpdateBtn = document.getElementById('arcoUpdateBtn');
+const versionBadgeEl = document.getElementById('versionBadge');
+const arcoModal = document.getElementById('arcoUpdateModal');
+
+function openArcoUpdateModal() {
+  if (arcoModal) arcoModal.style.display = 'flex';
+}
+
+arcoUpdateBtn?.addEventListener('click', openArcoUpdateModal);
+versionBadgeEl?.addEventListener('click', openArcoUpdateModal);
+
+document.getElementById('arcoCopyGitBtn')?.addEventListener('click', () => {
+  const text = document.getElementById('arcoGitCmds')?.textContent || '';
+  if (!text) return;
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(text).then(() => {
+      showToast('Comandos Git copiados com sucesso!', 'success');
+    }).catch(() => {
+      copyFallback(text);
+    });
+  } else {
+    copyFallback(text);
+  }
+});
+
+function copyFallback(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand('copy');
+  document.body.removeChild(ta);
+  showToast('Comandos Git copiados com sucesso!', 'success');
+}

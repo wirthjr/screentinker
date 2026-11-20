@@ -484,7 +484,11 @@
       </div>
       <div class="version-status" id="versionStatus">
         <span id="versionLabel"></span>
-        <span class="version-badge" id="versionBadge" hidden>Update</span>
+        <span class="version-badge" id="versionBadge" hidden title="Nova versão disponível no upstream">Update</span>
+        <button type="button" class="btn-arco-update" id="arcoUpdateBtn" hidden title="Atualização Segura (Arco Indoor)">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>Atualizar</span>
+        </button>
       </div>
     </div>
   </nav>
@@ -607,6 +611,60 @@
       <div class="modal-footer">
         <button class="btn btn-secondary" data-close-modal="addDeviceModal" data-i18n="common.cancel">Cancel</button>
         <button class="btn btn-primary" id="pairDeviceBtn" data-i18n="add_display.pair_btn">Pair Display</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Arco Indoor Safe Update Modal -->
+  <div class="modal-overlay" id="arcoUpdateModal" style="display:none">
+    <div class="modal" style="max-width:620px">
+      <div class="modal-header">
+        <div style="display:flex;align-items:center;gap:8px">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <h3 style="margin:0">Atualização Segura — Arco Indoor</h3>
+        </div>
+        <button class="btn-icon" data-close-modal="arcoUpdateModal">&times;</button>
+      </div>
+      <div class="modal-body" style="padding:16px 20px">
+        <div style="background:rgba(234,179,8,0.12);border:1px solid rgba(234,179,8,0.35);border-radius:8px;padding:12px 14px;margin-bottom:16px;display:flex;gap:12px;align-items:flex-start">
+          <span style="font-size:20px;line-height:1">🛡️</span>
+          <div style="font-size:12px;line-height:1.5;color:var(--text,#e2e8f0)">
+            <strong style="color:#eab308;display:block;margin-bottom:2px">Proteção de Customizações Ativa</strong>
+            Esta aplicação é um fork com personalizações exclusivas da <strong>Arco Indoor</strong>. A atualização automática padrão foi substituída por este procedimento seguro para proteger suas alterações de código, layouts e telas.
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px">
+          <div style="background:var(--bg-secondary,#1e293b);padding:10px 14px;border-radius:6px;border:1px solid var(--border,#334155)">
+            <div style="font-size:11px;color:var(--text-muted,#94a3b8);text-transform:uppercase;font-weight:600">Versão Atual</div>
+            <div id="arcoCurrentVer" style="font-size:16px;font-weight:700;color:var(--text,#f8fafc);margin-top:2px">v3.1.4</div>
+          </div>
+          <div style="background:var(--bg-secondary,#1e293b);padding:10px 14px;border-radius:6px;border:1px solid var(--border,#334155)">
+            <div style="font-size:11px;color:var(--text-muted,#94a3b8);text-transform:uppercase;font-weight:600">Nova Versão Upstream</div>
+            <div id="arcoLatestVer" style="font-size:16px;font-weight:700;color:#22c55e;margin-top:2px">-</div>
+          </div>
+        </div>
+
+        <div style="margin-bottom:16px">
+          <strong style="font-size:13px;display:block;margin-bottom:6px">Passo 1: Backup Preventivo</strong>
+          <p style="font-size:12px;color:var(--text-muted,#94a3b8);margin-bottom:8px">Antes de atualizar, realize o download do backup completo do banco de dados:</p>
+          <a id="arcoBackupBtn" href="#" class="btn btn-secondary btn-sm" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none">
+            📥 Baixar Backup do Banco de Dados
+          </a>
+        </div>
+
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+            <strong style="font-size:13px">Passo 2: Atualização via Git (Merge Seguro)</strong>
+            <button type="button" class="btn btn-secondary btn-sm" id="arcoCopyGitBtn" style="padding:4px 8px;font-size:11px">📋 Copiar Comandos</button>
+          </div>
+          <p style="font-size:12px;color:var(--text-muted,#94a3b8);margin-bottom:8px">Execute os comandos abaixo no terminal do servidor para mesclar as novidades oficiais sem perder as customizações da Arco Indoor:</p>
+          <pre id="arcoGitCmds" style="font-size:11px;margin:0;background:var(--bg-primary,#0f172a);padding:10px 12px;border-radius:6px;border:1px solid var(--border,#334155);white-space:pre-wrap;font-family:monospace;color:#38bdf8"></pre>
+        </div>
+      </div>
+      <div class="modal-footer" style="display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:11px;color:var(--text-muted,#94a3b8)">Arco Indoor • Proteção de Fork</span>
+        <button class="btn btn-secondary" data-close-modal="arcoUpdateModal">Fechar</button>
       </div>
     </div>
   </div>

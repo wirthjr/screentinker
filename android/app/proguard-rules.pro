@@ -11,6 +11,9 @@
 # Google MediaPipe Tasks Vision (Native JNI bindings used for hand/audience tracking)
 -keep class com.google.mediapipe.** { *; }
 -keep class com.google.protobuf.** { *; }
+-dontwarn com.google.mediapipe.proto.**
+-dontwarn javax.lang.model.**
+-dontwarn autovalue.shaded.**
 
 # Media3 / ExoPlayer (HLS, RTSP reflection loading)
 -keep class androidx.media3.** { *; }
