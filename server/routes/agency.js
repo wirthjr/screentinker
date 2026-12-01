@@ -10,19 +10,95 @@ const express = require('express');
 const router = express.Router();
 // Abuse backstop (lib/backstop-limiter.js): already counted app-wide; here so this router is never unguarded.
 router.use(require('../lib/backstop-limiter'));
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
 const { v4: uuidv4 } = require('uuid');
+const config = require('../config');
 const { db } = require('../db/database');
 const upload = require('../middleware/upload');
 const { checkStorageLimit } = require('../middleware/subscription');
+const { generateToken, hashToken, displayPrefix } = require('../middleware/apiToken');
 const { ingestUploadedFile } = require('../lib/content-ingest');
-const { listDesignatedPlaylists, isZonedPlaylist, folderSubtree } = require('../lib/agency-targets');
+const {
+  listDesignatedPlaylists,
+  isZonedPlaylist,
+  folderSubtree,
+  listDesignatedPlayers,
+  listScopedContent,
+  isContentInAgencyScope,
+  getAgencyReport,
+} = require('../lib/agency-targets');
 const { listLayoutGeometry } = require('../lib/agency-layouts');
-const { publishPlaylist } = require('./playlists'); // #73: shared publish path for auto-publish
 const { isConfigured } = require('../services/email'); // #73: gate digest enqueue on SMTP being set
 const { resolveItemDuration } = require('../lib/item-duration');
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function applyAgencyPublishPolicy(req, playlistId, contentId = null) {
+  let published = false;
+  if (req.apiToken.auto_publish) {
+    try {
+      require('../lib/releases').releasePlaylist(db, playlistId, req, {
+        actor: { userId: req.user && req.user.id || null, kind: 'api_token', label: req.apiToken.name || 'agency token' },
+        source: 'agency',
+      });
+      published = true;
+    } catch (e) {
+      if (!e || e.name !== 'ReleaseError') throw e;
+      db.prepare("UPDATE playlists SET status = 'draft', updated_at = strftime('%s','now') WHERE id = ?").run(playlistId);
+      try {
+        require('../lib/approvals').submit(db, {
+          type: 'playlist',
+          id: playlistId,
+          workspaceId: req.workspaceId,
+          actor: { userId: req.user && req.user.id || null, kind: 'api_token', label: req.apiToken.name || 'agency token' },
+          note: 'Agency upload (auto-publish held for review)',
+          ip: req.ip,
+        });
+      } catch (_) { /* already queued for this state */ }
+    }
+  } else {
+    db.prepare("UPDATE playlists SET status = 'draft', updated_at = strftime('%s','now') WHERE id = ?").run(playlistId);
+  }
+
+  if (isConfigured() && contentId) {
+    db.prepare('INSERT INTO agency_notifications (workspace_id, token_id, playlist_id, action, content_id) VALUES (?,?,?,?,?)')
+      .run(req.workspaceId, req.apiToken.id, playlistId, published ? 'published' : 'draft', contentId);
+  }
+  return published;
+}
+
+// Summary for the Client Portal home sidebar
+router.get('/summary', (req, res) => {
+  const players = listDesignatedPlayers(db, req.apiToken.id, req.workspaceId);
+  const activePlayers = players.filter(p => p.status === 'online').length;
+  const playlists = listDesignatedPlaylists(db, req.apiToken.id, req.jwtWorkspaceId);
+  const plIds = playlists.map(p => p.id);
+  let playingMediaCount = 0;
+  if (plIds.length) {
+    const ph = plIds.map(() => '?').join(',');
+    playingMediaCount = db.prepare(`SELECT COUNT(DISTINCT content_id) AS c FROM playlist_items WHERE playlist_id IN (${ph}) AND content_id IS NOT NULL`).get(...plIds).c;
+  }
+  const since30d = Math.floor(Date.now() / 1000) - 30 * 86400;
+  const report = getAgencyReport(db, req.apiToken.id, req.apiToken.upload_folder_id, req.workspaceId, { startSec: since30d });
+  res.json({
+    token_name: req.apiToken.name,
+    auto_publish: !!req.apiToken.auto_publish,
+    is_master: !req.apiToken.parent_token_id,
+    active_players: activePlayers,
+    total_players: players.length,
+    playing_media_count: playingMediaCount,
+    total_hours_30d: Number(((report.totals.duration_sec || 0) / 3600).toFixed(2)),
+    total_plays_30d: report.totals.plays || 0,
+  });
+});
+
+// Meus Players: devices currently playing any of this token's designated playlists
+router.get('/players', (req, res) => {
+  res.json(listDesignatedPlayers(db, req.apiToken.id, req.workspaceId));
+});
 
 // List the playlists THIS token may post to (so the portal can show them). No :playlistId,
 // so router.param doesn't apply - the confinement is the query in lib/agency-targets.js
@@ -117,9 +193,12 @@ router.post('/playlists/:playlistId/items', (req, res) => {
 
   const content = db.prepare('SELECT id, workspace_id, duration_sec FROM content WHERE id = ?').get(content_id);
   if (!content) return res.status(404).json({ error: 'Content not found' });
-  // cross-tenant guard: content must be in the token's bound workspace (or a template)
-  if (content.workspace_id && content.workspace_id !== req.workspaceId) {
+  // cross-tenant guard: content must belong to the token's bound workspace
+  if (content.workspace_id !== req.workspaceId) {
     return res.status(403).json({ error: 'Content is not in this workspace' });
+  }
+  if (req.apiToken.upload_folder_id && !isContentInAgencyScope(db, content_id, req.apiToken.id, req.apiToken.upload_folder_id, req.workspaceId)) {
+    return res.status(403).json({ error: 'Content is outside this agency token\'s upload area' });
   }
 
   let { duration_sec, days, start, end, start_date, end_date } = req.body;
@@ -154,34 +233,167 @@ router.post('/playlists/:playlistId/items', (req, res) => {
   db.prepare('INSERT INTO playlist_item_schedules (id, playlist_item_id, active_days, start_time, end_time, start_date, end_date, sort_order) VALUES (?,?,?,?,?,?,?,0)')
     .run(uuidv4(), itemId, dys.join(','), st, en, sd, ed);
   // #73: draft vs live is decided by the TOKEN's auto_publish (admin-set, read from
-  // req.apiToken - NEVER req.body, so the agency can't opt itself out of approval). Default
-  // 0 -> draft for admin re-publish. 1 -> the SHARED publishPlaylist path (snapshot + push).
-  let published = false;
-  if (req.apiToken.auto_publish) {
-    // Through the release gate like every other publish. When the workspace requires approval
-    // the upload lands in the review queue instead, and the agency's own notification says draft.
-    try {
-      require('../lib/releases').releasePlaylist(db, req.params.playlistId, req, { actor: { userId: req.user && req.user.id || null, kind: 'api_token', label: req.apiToken.name || 'agency token' }, source: 'agency' });
-      published = true;
-    } catch (e) {
-      if (!e || e.name !== 'ReleaseError') throw e;
-      db.prepare("UPDATE playlists SET status = 'draft', updated_at = strftime('%s','now') WHERE id = ?").run(req.params.playlistId);
-      try {
-        require('../lib/approvals').submit(db, { type: 'playlist', id: req.params.playlistId, workspaceId: req.workspaceId, actor: { userId: req.user && req.user.id || null, kind: 'api_token', label: req.apiToken.name || 'agency token' }, note: 'Agency upload (auto-publish held for review)', ip: req.ip });
-      } catch (_) { /* already queued for this state */ }
-    }
-  } else {
-    db.prepare("UPDATE playlists SET status = 'draft', updated_at = strftime('%s','now') WHERE id = ?").run(req.params.playlistId);
-  }
-
-  // #73: enqueue a digest notification ONLY when email is configured, so the queue can't
-  // balloon on installs without SMTP. action reflects what actually happened (draft vs live).
-  if (isConfigured()) {
-    db.prepare('INSERT INTO agency_notifications (workspace_id, token_id, playlist_id, action, content_id) VALUES (?,?,?,?,?)')
-      .run(req.workspaceId, req.apiToken.id, req.params.playlistId, published ? 'published' : 'draft', content_id);
-  }
+  // req.apiToken - NEVER req.body, so the agency can't opt itself out of approval).
+  const published = applyAgencyPublishPolicy(req, req.params.playlistId, content_id);
 
   res.status(201).json({ id: itemId, playlist_id: req.params.playlistId, content_id, duration_sec, start_date: sd, end_date: ed, published });
+});
+
+// List items (and their schedules) in a designated playlist
+router.get('/playlists/:playlistId/items', (req, res) => {
+  const items = db.prepare(`
+    SELECT pi.id, pi.playlist_id, pi.content_id, pi.duration_sec, pi.sort_order, pi.enabled,
+           c.filename, c.mime_type, c.thumbnail_path,
+           s.start_date, s.end_date, s.start_time, s.end_time, s.active_days
+    FROM playlist_items pi
+    LEFT JOIN content c ON c.id = pi.content_id
+    LEFT JOIN playlist_item_schedules s ON s.playlist_item_id = pi.id
+    WHERE pi.playlist_id = ?
+    ORDER BY pi.sort_order ASC, pi.id ASC
+  `).all(req.params.playlistId);
+  res.json(items);
+});
+
+// Remove an item from a designated playlist
+router.delete('/playlists/:playlistId/items/:itemId', (req, res) => {
+  const corpGuard = require('../lib/corporate/guard');
+  try { corpGuard.assertPlaylistWritable(req, { id: req.params.playlistId }, 'items'); } catch (e) {
+    if (corpGuard.send(res, e, req)) return;
+    throw e;
+  }
+  const item = db.prepare('SELECT id, content_id FROM playlist_items WHERE id = ? AND playlist_id = ?')
+    .get(req.params.itemId, req.params.playlistId);
+  if (!item) return res.status(404).json({ error: 'Playlist item not found' });
+
+  db.transaction(() => {
+    db.prepare('DELETE FROM playlist_item_schedules WHERE playlist_item_id = ?').run(item.id);
+    db.prepare('DELETE FROM playlist_items WHERE id = ?').run(item.id);
+  })();
+
+  const published = applyAgencyPublishPolicy(req, req.params.playlistId, item.content_id);
+  res.json({ success: true, published });
+});
+
+// Minhas Mídias: list content scoped to this token's upload folder subtree (or designated playlists)
+router.get('/content', (req, res) => {
+  res.json(listScopedContent(db, req.apiToken.id, req.apiToken.upload_folder_id, req.workspaceId));
+});
+
+function serveScopedMedia(req, res, field) {
+  if (!isContentInAgencyScope(db, req.params.id, req.apiToken.id, req.apiToken.upload_folder_id, req.workspaceId)) {
+    return res.status(404).json({ error: 'Content not found' });
+  }
+  const content = db.prepare('SELECT filepath, thumbnail_path FROM content WHERE id = ? AND workspace_id = ?')
+    .get(req.params.id, req.workspaceId);
+  if (!content || !content[field]) return res.status(404).json({ error: 'File not found' });
+  const safePath = path.resolve(config.contentDir, path.basename(content[field]));
+  if (!safePath.startsWith(path.resolve(config.contentDir))) return res.status(403).json({ error: 'Invalid path' });
+  if (!fs.existsSync(safePath)) return res.status(404).json({ error: 'File not found on disk' });
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+  res.sendFile(safePath);
+}
+
+router.get('/content/:id/thumbnail', (req, res) => serveScopedMedia(req, res, 'thumbnail_path'));
+router.get('/content/:id/file', (req, res) => serveScopedMedia(req, res, 'filepath'));
+
+router.delete('/content/:id', (req, res) => {
+  if (!req.apiToken.upload_folder_id) {
+    return res.status(403).json({ error: 'Content deletion requires a dedicated upload folder' });
+  }
+  if (!isContentInAgencyScope(db, req.params.id, req.apiToken.id, req.apiToken.upload_folder_id, req.workspaceId)) {
+    return res.status(404).json({ error: 'Content not found' });
+  }
+  const content = db.prepare('SELECT * FROM content WHERE id = ? AND workspace_id = ?').get(req.params.id, req.workspaceId);
+  if (!content) return res.status(404).json({ error: 'Content not found' });
+
+  const { purgeContentRow } = require('./content');
+  const affectedDevices = db.transaction(() => purgeContentRow(content))();
+  res.json({ success: true, affectedDevices });
+});
+
+// Relatórios: proof-of-play scoped to designated players & scoped content
+router.get('/reports', (req, res) => {
+  const { start, end } = req.query;
+  let startSec = null, endSec = null;
+  if (start) {
+    if (!DATE_RE.test(start)) return res.status(400).json({ error: 'start must be YYYY-MM-DD' });
+    const d = new Date(start + 'T00:00:00Z');
+    if (Number.isNaN(d.getTime())) return res.status(400).json({ error: 'invalid start date' });
+    startSec = Math.floor(d.getTime() / 1000);
+  }
+  if (end) {
+    if (!DATE_RE.test(end)) return res.status(400).json({ error: 'end must be YYYY-MM-DD' });
+    const d = new Date(end + 'T23:59:59Z');
+    if (Number.isNaN(d.getTime())) return res.status(400).json({ error: 'invalid end date' });
+    endSec = Math.floor(d.getTime() / 1000);
+  }
+  res.json(getAgencyReport(db, req.apiToken.id, req.apiToken.upload_folder_id, req.workspaceId, { startSec, endSec }));
+});
+
+// Usuários de acesso: sub-tokens created by a master agency token
+router.get('/users', (req, res) => {
+  if (req.apiToken.parent_token_id) return res.json([]);
+  const rows = db.prepare(`
+    SELECT id, prefix, name, auto_publish, created_at, last_used_at, revoked_at
+    FROM api_tokens
+    WHERE parent_token_id = ? AND workspace_id = ? AND revoked_at IS NULL
+    ORDER BY created_at DESC
+  `).all(req.apiToken.id, req.workspaceId);
+  const targetsStmt = db.prepare('SELECT p.id, p.name FROM api_token_targets t JOIN playlists p ON p.id = t.playlist_id WHERE t.token_id = ? ORDER BY p.name');
+  res.json(rows.map(r => ({ ...r, playlists: targetsStmt.all(r.id) })));
+});
+
+router.post('/users', (req, res) => {
+  if (req.apiToken.parent_token_id) {
+    return res.status(403).json({ error: 'Apenas a chave principal pode criar usuários de acesso' });
+  }
+  const name = String(req.body.name || '').trim();
+  if (!name) return res.status(400).json({ error: 'Nome é obrigatório' });
+  if (name.length > 100) return res.status(400).json({ error: 'Nome muito longo' });
+
+  const parentPlaylists = listDesignatedPlaylists(db, req.apiToken.id, req.jwtWorkspaceId);
+  const parentPlIds = new Set(parentPlaylists.map(p => p.id));
+  const hasExplicitList = Array.isArray(req.body.playlist_ids);
+  const requestedIds = [...new Set(hasExplicitList ? req.body.playlist_ids : parentPlaylists.map(p => p.id))];
+
+  for (const pid of requestedIds) {
+    if (!parentPlIds.has(pid)) {
+      return res.status(403).json({ error: 'Playlist fora do escopo da chave principal' });
+    }
+  }
+  if (!requestedIds.length) {
+    return res.status(400).json({ error: 'Selecione ao menos uma grade para o usuário' });
+  }
+
+  const raw = generateToken();
+  const id = crypto.randomUUID();
+  const prefix = displayPrefix(raw);
+  const hash = hashToken(raw);
+
+  db.transaction(() => {
+    db.prepare(`
+      INSERT INTO api_tokens (id, token_hash, prefix, name, user_id, workspace_id, scope, auto_publish, upload_folder_id, parent_token_id)
+      VALUES (?, ?, ?, ?, ?, ?, 'agency', ?, ?, ?)
+    `).run(id, hash, prefix, name, req.user.id, req.workspaceId, req.apiToken.auto_publish ? 1 : 0, req.apiToken.upload_folder_id || null, req.apiToken.id);
+
+    const ins = db.prepare('INSERT INTO api_token_targets (token_id, playlist_id) VALUES (?, ?)');
+    for (const pid of requestedIds) ins.run(id, pid);
+  })();
+
+  res.status(201).json({ id, name, prefix, token: raw, playlist_ids: requestedIds });
+});
+
+router.delete('/users/:id', (req, res) => {
+  if (req.apiToken.parent_token_id) {
+    return res.status(403).json({ error: 'Apenas a chave principal pode revogar usuários de acesso' });
+  }
+  const r = db.prepare(`
+    UPDATE api_tokens SET revoked_at = strftime('%s','now')
+    WHERE id = ? AND parent_token_id = ? AND workspace_id = ? AND revoked_at IS NULL
+  `).run(req.params.id, req.apiToken.id, req.workspaceId);
+  if (!r.changes) return res.status(404).json({ error: 'Usuário não encontrado' });
+  res.json({ success: true });
 });
 
 module.exports = router;

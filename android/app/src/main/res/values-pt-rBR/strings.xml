@@ -51,7 +51,7 @@
     <string name="settings_permissions">Permissões</string>
     <string name="settings_perm_accessibility">Acessibilidade</string>
     <string name="settings_perm_notifications">Notificações</string>
-    <string name="settings_perm_hint">Toque em \"Abrir\" para gerenciar as permissões nas configurações do sistema</string>
+    <string name="settings_perm_hint">Toque em &quot;Abrir&quot; para gerenciar as permissões nas configurações do sistema</string>
     <string name="settings_perm_open">Abrir configurações</string>
     <string name="settings_perm_done">Concluído</string>
     <string name="settings_perm_manage">Gerenciar permissões</string>
@@ -113,7 +113,7 @@
     <string name="owner_a11y_status_off">●  Serviço de acessibilidade: DESLIGADO</string>
     <string name="owner_a11y_status_on">●  Serviço de acessibilidade: LIGADO</string>
     <string name="owner_a11y_step1_title">Permitir configurações restritas</string>
-    <string name="owner_a11y_step1_desc">Na página de informações do app, toque no menu ⋮ (no canto superior direito) → \"Permitir configurações restritas\".</string>
+    <string name="owner_a11y_step1_desc">Na página de informações do app, toque no menu ⋮ (no canto superior direito) → &quot;Permitir configurações restritas&quot;.</string>
     <string name="btn_app_info">Info do app</string>
     <string name="owner_a11y_step2_title">Ativar o ScreenTinker</string>
     <string name="owner_a11y_step2_desc">Em Acessibilidade, escolha ScreenTinker, ative a chave e confirme Permitir.</string>

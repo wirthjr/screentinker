@@ -102,4 +102,4 @@ export function render(container) {
   `;
 }
 
-export function cleanup() {}
+export function cleanup() { }

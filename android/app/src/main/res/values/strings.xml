@@ -2,24 +2,24 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="app_name">Arco Indoor</string>
     <string name="accessibility_description">RemoteDisplay uses accessibility to enable remote power controls and system navigation.</string>
-    <string name="device_admin_description">Lets ScreenTinker run as an unattended kiosk: silent updates, scheduled reboot, lock-task, and time/display control. Optional — the app works without it.</string>
-    <string name="nothing_scheduled">Nothing scheduled right now</string>
+    <string name="device_admin_description">Allows ScreenTinker to run as an unattended kiosk: silent updates, scheduled reboot, task locking, and screen/power control. Optional — the app works without it.</string>
+    <string name="nothing_scheduled">Nothing scheduled at the moment</string>
     <string name="waiting_for_content">Waiting for content…</string>
 
-    <!-- Hidden settings menu (triggered by 2x BACK or ESC, PIN-gated) -->
+    <!-- Hidden settings menu (triggered by 2x BACK or ESC, PIN protected) -->
     <string name="settings_pin_title">Enter PIN</string>
-    <string name="settings_pin_wrong">Wrong PIN</string>
+    <string name="settings_pin_wrong">Incorrect PIN</string>
     <string name="settings_pin_hint">PIN</string>
     <string name="settings_title">Settings</string>
-    <string name="settings_change_server">Change server URL</string>
+    <string name="settings_change_server">Change Server URL</string>
     <string name="settings_reconfigure">Reconfigure device (re-pair)</string>
-    <string name="settings_device_info">Device info</string>
-    <string name="settings_hardware_control">Hardware control</string>
+    <string name="settings_device_info">Device Info</string>
+    <string name="settings_hardware_control">Hardware Control</string>
     <string name="settings_language">Language / Idioma</string>
-    <string name="settings_language_title">Select Language / Selecione o Idioma</string>
+    <string name="settings_language_title">Select Language</string>
 
-    <!-- Supported Languages -->
-    <string name="lang_system_default">System Default / Padrão do Sistema</string>
+    <!-- Supported languages -->
+    <string name="lang_system_default">System Default</string>
     <string name="lang_pt_br">Português (Brasil)</string>
     <string name="lang_en">English</string>
     <string name="lang_es">Español</string>
@@ -27,15 +27,15 @@
     <string name="lang_fr">Français</string>
     <string name="lang_hi">हिन्दी</string>
 
-    <string name="hw_tier_owner">Tier 2 — device owner (full control)</string>
-    <string name="hw_tier_admin">Tier 1 — device admin (screen lock only)</string>
-    <string name="hw_tier_none">Tier 0 — standard (no system control)</string>
+    <string name="hw_tier_owner">Tier 2 — Device Owner (full control)</string>
+    <string name="hw_tier_admin">Tier 1 — Device Admin (screen lock only)</string>
+    <string name="hw_tier_none">Tier 0 — Default (no system control)</string>
     <string name="hw_tier_managed">Managed by another device owner (MDM)</string>
-    <string name="hw_owner_note">This panel is device owner: silent updates, reboot, kiosk lock-task, and time control are available.</string>
-    <string name="hw_managed_note">Another app (an MDM/DPC) is the device owner, so ScreenTinker runs at Tier 0/1. The MDM owns updates and system control.</string>
-    <string name="hw_enroll_intro">To unlock silent updates, reboot, kiosk, and time control, enroll this panel as device owner over ADB (fresh / factory-reset device, no accounts, USB debugging on):</string>
-    <string name="hw_enroll_constraints">Or scan the provisioning QR from the dashboard after a factory reset (tap the setup-wizard Welcome screen 6×). Device owner is optional — the app works fully without it.</string>
-    <string name="hw_recheck">Re-check</string>
+    <string name="hw_owner_note">This panel is Device Owner: silent updates, reboot, kiosk mode, and clock control are available.</string>
+    <string name="hw_managed_note">Another app (MDM/DPC) is Device Owner, so ScreenTinker runs at Tier 0/1. MDM manages updates and system control.</string>
+    <string name="hw_enroll_intro">To unlock silent updates, reboot, kiosk mode, and clock control, enroll this panel as Device Owner via ADB (factory reset device, no accounts, USB debugging enabled):</string>
+    <string name="hw_enroll_constraints">Or scan the provisioning QR code on the panel after a factory reset (tap 6x on the Welcome screen of the setup wizard). Device owner is optional — the app works fully without it.</string>
+    <string name="hw_recheck">Check again</string>
     <string name="settings_info_device">Device</string>
     <string name="settings_exit_kiosk">Exit kiosk mode</string>
     <string name="settings_exit_kiosk_done">Kiosk mode off. It stays off until re-enabled from the dashboard.</string>
@@ -44,6 +44,10 @@
     <string name="settings_exit_title">Exit ScreenTinker?</string>
     <string name="settings_exit_confirm">The app will stop displaying content. You can reopen it later from the app launcher.</string>
     <string name="settings_exit_yes">Exit</string>
+    <string name="settings_exit_back_title">Exit application?</string>
+    <string name="settings_exit_back_confirm">Do you want to exit the application?</string>
+    <string name="settings_exit_back_yes">Yes</string>
+    <string name="settings_exit_back_no">No</string>
     <string name="settings_connection_failed">Can\'t reach the server</string>
     <string name="settings_connection_hint">Press BACK twice for settings</string>
 
@@ -51,26 +55,26 @@
     <string name="settings_permissions">Permissions</string>
     <string name="settings_perm_accessibility">Accessibility</string>
     <string name="settings_perm_notifications">Notifications</string>
-    <string name="settings_perm_hint">Tap \"Open\" to manage permissions in system settings</string>
+    <string name="settings_perm_hint">Tap &quot;Open&quot; to manage permissions in system settings</string>
     <string name="settings_perm_open">Open settings</string>
     <string name="settings_perm_done">Done</string>
     <string name="settings_perm_manage">Manage permissions</string>
 
-    <!-- Setup rows on Android TV -->
+    <!-- TV Setup lines -->
     <string name="setup_screen_unavailable_title">Not available on this Android build</string>
-    <string name="setup_screen_unavailable">This device\'s Settings app has no screen for this permission (common on Android TV boxes). Grant it from a computer with USB/network debugging:\n\n%1$s</string>
+    <string name="setup_screen_unavailable">This device\'s Settings app has no screen for this permission (common on Android TV boxes). Grant via USB/network ADB:\n\n%1$s</string>
     <string name="setup_screen_unavailable_plain">This device\'s Settings app has no screen for this permission (common on Android TV boxes).</string>
     <string name="device_blocked_status">This screen has been blocked in the dashboard</string>
     <string name="device_unpaired_status">This screen was unpaired — waiting to be re-paired</string>
 
-    <!-- 3.0 screen share (remote/ScreenShareOverlay.kt) -->
+    <!-- Screen Share 3.0 -->
     <string name="screen_share_connecting">Connecting to {name}…</string>
     <string name="screen_share_shared_by">Shared by {name}</string>
     <string name="screen_share_guest">guest</string>
     <string name="screen_share_code_title">Share your screen here</string>
     <string name="screen_share_code_hint">Go to {url} and enter</string>
 
-    <!-- Setup Activity Layout -->
+    <!-- Setup Layout -->
     <string name="setup_title">RemoteDisplay Setup</string>
     <string name="setup_subtitle">Enable these permissions for full remote control</string>
     <string name="perm_accessibility_title">Accessibility Service</string>
@@ -82,44 +86,44 @@
     <string name="perm_boot_title">Launch on Boot</string>
     <string name="perm_boot_desc">Required to auto-start the display after power-on</string>
     <string name="perm_battery_title">Background Activity</string>
-    <string name="perm_battery_desc">Keep running and auto-start reliably</string>
-    <string name="perm_overlay_title">Display Over Apps</string>
-    <string name="perm_overlay_desc">Lets the display launch itself on boot (TV boxes)</string>
+    <string name="perm_battery_desc">Maintain operation and reliable start</string>
+    <string name="perm_overlay_title">Overlay on other apps</string>
+    <string name="perm_overlay_desc">Allows screen to start on device boot (TV boxes)</string>
     <string name="perm_write_settings_title">System Settings</string>
-    <string name="perm_write_settings_desc">Lets the dashboard set screen brightness + sleep timeout</string>
+    <string name="perm_write_settings_desc">Allows panel to adjust screen brightness and timeout</string>
     <string name="perm_location_title">Wi-Fi Name (optional)</string>
-    <string name="perm_location_desc">Android needs location permission to reveal the network name. Nothing else uses it.</string>
+    <string name="perm_location_desc">Android requires location permission to show network name. Nothing else uses this permission.</string>
     <string name="perm_launcher_title">Default Launcher</string>
-    <string name="perm_launcher_desc">Set this app as Home so the display stays foreground (kiosk)</string>
+    <string name="perm_launcher_desc">Set this app as launcher to keep screen on during kiosk mode</string>
     <string name="status_off">OFF</string>
     <string name="status_on">ON</string>
+    <string name="skip_setup">Skip (remote control features will be limited)</string>
     <string name="btn_enable">Enable</string>
     <string name="btn_manage">Manage</string>
     <string name="btn_set">Set</string>
     <string name="btn_continue">Continue to Setup</string>
-    <string name="btn_continue_anyway">Continue Anyway</string>
-    <string name="skip_setup">Skip (remote control features will be limited)</string>
+    <string name="btn_continue_anyway">Continue anyway</string>
 
-    <!-- Provisioning Activity Layout -->
+    <!-- Provisioning Layout -->
     <string name="digital_signage_player">Digital Signage Player</string>
     <string name="server_url">Server URL</string>
     <string name="btn_connect">Connect</string>
     <string name="pairing_code">Pairing Code</string>
-    <string name="pairing_code_hint">Enter this code in the dashboard to pair this display</string>
+    <string name="pairing_code_hint">Enter this code in the dashboard to pair this screen</string>
 
-    <!-- Owner Accessibility Activity Layout -->
-    <string name="owner_a11y_title">One last step: enable remote control</string>
-    <string name="owner_a11y_desc">This managed panel needs ScreenTinker’s accessibility service so you can view and control it remotely. Android requires this one switch to be turned on by hand — it’s the only step we can’t do for you.</string>
-    <string name="owner_a11y_status_off">●  Accessibility service: OFF</string>
-    <string name="owner_a11y_status_on">●  Accessibility service: ON</string>
-    <string name="owner_a11y_step1_title">Allow restricted settings</string>
-    <string name="owner_a11y_step1_desc">On the app’s info page, tap the ⋮ menu (top-right) → “Allow restricted settings”.</string>
-    <string name="btn_app_info">App info</string>
-    <string name="owner_a11y_step2_title">Turn ScreenTinker on</string>
-    <string name="owner_a11y_step2_desc">In Accessibility, pick ScreenTinker, flip the switch On, and confirm Allow.</string>
+    <!-- Owner Accessibility Layout -->
+    <string name="owner_a11y_title">Final Step: Enable Remote Control</string>
+    <string name="owner_a11y_desc">This managed panel needs ScreenTinker\'s accessibility service for remote view and control. Android requires enabling this option manually — it is the only step we cannot do for you.</string>
+    <string name="owner_a11y_status_off">●  Accessibility Service: OFF</string>
+    <string name="owner_a11y_status_on">●  Accessibility Service: ON</string>
+    <string name="owner_a11y_step1_title">Allow Restricted Settings</string>
+    <string name="owner_a11y_step1_desc">On the app info page, tap the top-right ⋮ menu → &quot;Allow restricted settings&quot;.</string>
+    <string name="btn_app_info">App Info</string>
+    <string name="owner_a11y_step2_title">Enable ScreenTinker</string>
+    <string name="owner_a11y_step2_desc">Under Accessibility, select ScreenTinker, turn on the switch and confirm Allow.</string>
     <string name="btn_accessibility">Accessibility</string>
     <string name="skip_for_now">Skip for now</string>
     <string name="btn_continue_plain">Continue</string>
-    <string name="owner_a11y_footer">Playback works without this — it only enables remote view &amp; control.</string>
+    <string name="owner_a11y_footer">Playback works without this — only enables remote view and control.</string>
     <string name="status_connecting">Connecting…</string>
 </resources>

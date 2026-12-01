@@ -627,6 +627,12 @@ app.use((req, res, next) => {
 // 301) so flipping the var back later isn't hard-cached by browsers.
 app.get('/', (req, res) => {
   if (config.disableHomepage) return res.redirect(302, '/app');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.sendFile(path.join(config.frontendDir, 'landing.html'));
+});
+
+app.get('/landing.html', (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
   res.sendFile(path.join(config.frontendDir, 'landing.html'));
 });
 
@@ -714,6 +720,39 @@ app.use('/hardware-submissions', require('./routes/hardware-submissions'));
 // own page so the agency never touches the dashboard login.
 app.get('/agency', (req, res) => {
   res.sendFile(path.join(config.frontendDir, 'agency.html'));
+});
+
+// Login por e-mail e senha para clientes SaaS acessarem /agency
+app.post('/api/agency/login', require('./lib/backstop-limiter'), express.json({ limit: '16kb' }), (req, res) => {
+  try {
+    const bcrypt = require('bcryptjs');
+    const { generateToken, hashToken, displayPrefix } = require('./middleware/apiToken');
+    const email = String(req.body && req.body.email || '').trim().toLowerCase();
+    const password = String(req.body && req.body.password || '');
+    if (!email || !password) return res.status(400).json({ error: 'E-mail e senha são obrigatórios' });
+
+    const client = db.prepare('SELECT id, name, company_name, email, status, portal_password_hash, agency_token_id FROM saas_clients WHERE LOWER(email) = ?').get(email);
+    if (!client || !client.portal_password_hash || !bcrypt.compareSync(password, client.portal_password_hash)) {
+      return res.status(401).json({ error: 'E-mail ou senha inválidos' });
+    }
+    if (client.status === 'inactive') {
+      return res.status(403).json({ error: 'Conta desativada. Entre em contato com o suporte.' });
+    }
+    if (!client.agency_token_id) {
+      return res.status(403).json({ error: 'Nenhuma tela vinculada a este cliente ainda.' });
+    }
+
+    const tok = db.prepare("SELECT id, revoked_at FROM api_tokens WHERE id = ? AND scope = 'agency'").get(client.agency_token_id);
+    if (!tok || tok.revoked_at) {
+      return res.status(403).json({ error: 'Acesso do cliente revogado.' });
+    }
+
+    const raw = generateToken();
+    db.prepare('UPDATE api_tokens SET token_hash = ?, prefix = ? WHERE id = ?').run(hashToken(raw), displayPrefix(raw), tok.id);
+    res.json({ token: raw, client: { name: client.name, company_name: client.company_name, email: client.email } });
+  } catch (err) {
+    res.status(500).json({ error: 'Erro ao autenticar' });
+  }
 });
 
 // Account deletion, explained (frontend/delete-account.html): the page Google Play's listing
@@ -1383,6 +1422,13 @@ app.use('/player', express.static(path.join(__dirname, 'player'), {
     }
   }
 }));
+
+// Painel SaaS Comercial Arco Indoor (Gestão de Clientes, Contratos e Mídia)
+try {
+  app.use('/gestao', require('./routes/saas'));
+} catch (e) {
+  console.warn('[Indoor SaaS Mount Warning]', e.message);
+}
 
 // Serve setup scripts — an ALLOWLIST, not the directory.
 //

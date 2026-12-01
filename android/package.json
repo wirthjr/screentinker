@@ -1,0 +1,13 @@
+{
+  "name": "screentinker-android",
+  "version": "1.0.0",
+  "description": "ScreenTinker Android Player - Build & OTA APK Deploy",
+  "private": true,
+  "scripts": {
+    "build": "gradlew.bat assembleRelease",
+    "deploy": "node deploy-apk.js",
+    "deploy:build": "node deploy-apk.js --build",
+    "deploy:beta": "node deploy-apk.js --beta",
+    "deploy:beta:build": "node deploy-apk.js --beta --build"
+  }
+}

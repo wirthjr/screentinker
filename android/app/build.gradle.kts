@@ -46,8 +46,8 @@ android {
         targetSdk = 36
         // Env-overridable so device-owner reinstalls (which require an ever-increasing
         // versionCode — downgrades are blocked) don't churn this file each build.
-        versionCode = (System.getenv("VERSION_CODE") ?: findProperty("VERSION_CODE") as String? ?: "196").toInt()
-        versionName = System.getenv("VERSION_NAME") ?: findProperty("VERSION_NAME") as String? ?: "3.2.4"
+        versionCode = (System.getenv("VERSION_CODE") ?: (findProperty("VERSION_CODE") as? String) ?: "197").toInt()
+        versionName = System.getenv("VERSION_NAME") ?: findProperty("VERSION_NAME") as String? ?: "3.2.5"
     }
 
     signingConfigs {
@@ -68,6 +68,7 @@ android {
         }
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = signingConfigs.getByName("release")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
@@ -183,6 +184,7 @@ dependencies {
 // native compositor loads the SAME .glsl the web/Tizen players do (no checked-in copy to drift). Wired
 // ahead of asset merge for every variant.
 val copyTransitionShaders by tasks.registering(Copy::class) {
+    description = "Copies GL transition shaders into generated assets directory."
     from(File(rootProject.projectDir.parentFile, "shared/Transitions")) { include("*.glsl") }
     into(layout.buildDirectory.dir("generated/transitionAssets/transitions"))
 }
@@ -231,7 +233,9 @@ tasks.register<Exec>("resignReleaseV1") {
             ?: throw GradleException("#81 resign: set ANDROID_HOME or sdk.dir in local.properties")
         val sdkDir = rawSdkDir.replace("\\:", ":").replace("\\\\", "/")
         val buildTools = File(sdkDir, "build-tools").listFiles()
-            ?.filter { it.isDirectory }?.maxByOrNull { it.name }
+            ?.asSequence()
+            ?.filter { it.isDirectory }
+            ?.maxByOrNull { it.name }
             ?: throw GradleException("#81 resign: no build-tools found under $sdkDir")
         val isWindows = org.gradle.internal.os.OperatingSystem.current().isWindows
         val apksignerName = if (isWindows) "apksigner.bat" else "apksigner"
@@ -245,7 +249,7 @@ tasks.register<Exec>("resignReleaseV1") {
             "--v2-signing-enabled", "true",
             "--v3-signing-enabled", "true",
             "--min-sdk-version", "19",
-            apk.absolutePath
+            apk.absolutePath,
         )
     }
 }

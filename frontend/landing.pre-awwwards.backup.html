@@ -1,0 +1,4773 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Arco Indoor | Plataforma de Mídia Indoor e Digital Signage em Nuvem</title>
+  <meta name="description"
+    content="Plataforma de digital signage e mídia indoor com operação 100% offline-first, multi-zonas em tempo real, agendamento em nuvem e suporte nativo a Smart TVs, TV Box e Android.">
+  <meta name="theme-color" content="#030712">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Arco Indoor | Mídia Indoor e Digital Signage Inteligente">
+  <meta property="og:description"
+    content="Transforme qualquer TV em um canal poderoso de vendas e publicidade DOOH. 100% Offline-First.">
+  <meta property="og:image" content="assets/spots/spot-anuncie.webp">
+
+  <link rel="icon" type="image/png" href="assets/icon-192.png">
+
+  <!-- Google Fonts: Inter Display + Space Grotesk / Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+
+  <style>
+    /* ==========================================================================
+       DESIGN SYSTEM & TOKENS (Emil Kowalski Craft & Awwwards Art Direction)
+       ========================================================================== */
+    :root {
+      --bg: #030712;
+      --bg-surface: #080D1A;
+      --bg-card: rgba(13, 22, 41, 0.65);
+      --bg-card-hover: rgba(18, 30, 56, 0.85);
+
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-light: rgba(255, 255, 255, 0.16);
+      --border-highlight: rgba(255, 255, 255, 0.32);
+
+      --primary: #FA660E;
+      --primary-hover: #E55B09;
+      --primary-glow: rgba(250, 102, 14, 0.35);
+      --primary-subtle: rgba(250, 102, 14, 0.12);
+      
+      --cyan: #38BDF8;
+      --cyan-glow: rgba(56, 189, 248, 0.25);
+      --emerald: #10B981;
+      --emerald-glow: rgba(16, 185, 129, 0.25);
+      --amber: #FBBF24;
+
+      --text: #F8FAFC;
+      --text-muted: #94A3B8;
+      --text-subtle: #94A3B8;
+
+      --font-main: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: "JetBrains Mono", monospace;
+
+      /* Emil Kowalski Canonical Motion Curves */
+      --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+      --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+      --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+      --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+      --radius-sm: 8px;
+      --radius-md: 14px;
+      --radius-lg: 20px;
+      --radius-xl: 28px;
+      --radius-full: 9999px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    ::selection {
+      background: var(--primary);
+      color: #FFFFFF;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: var(--font-main);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      overflow-x: hidden;
+      line-height: 1.6;
+      font-size: 16px;
+      background: #050811;
+      min-height: 100vh;
+      position: relative;
+    }
+
+    /* Architectural Coordinate Grid */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background-image: 
+        linear-gradient(to right, rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+      background-size: 64px 64px;
+      pointer-events: none;
+      z-index: -2;
+    }
+
+    /* Tabular figures for numbers */
+    .mono-number, .stat-value, .metric-value, .price, .live-clock {
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+    }
+
+    /* ==========================================================================
+       FLOATING ISLAND NAV (Apple / Linear / Raycast Style)
+       ========================================================================== */
+    .header-wrapper {
+      position: sticky;
+      top: 16px;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      padding: 0 20px;
+      pointer-events: none;
+    }
+
+    .navbar-pill {
+      pointer-events: auto;
+      max-width: 1060px;
+      margin: 0 auto;
+      height: 60px;
+      background: rgba(9, 14, 27, 0.78);
+      backdrop-filter: blur(24px) saturate(190%);
+      -webkit-backdrop-filter: blur(24px) saturate(190%);
+      border: 1px solid var(--border-subtle);
+      border-top: 1px solid var(--border-light);
+      border-radius: var(--radius-full);
+      padding: 6px 10px 6px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 16px 36px -8px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      transition: border-color 200ms ease, box-shadow 200ms ease;
+    }
+
+    .brand-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: #FFFFFF;
+    }
+
+    .brand-icon-box {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: #090E1A;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-top: 1px solid rgba(255, 255, 255, 0.4);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+      padding: 3px;
+      overflow: hidden;
+    }
+    .brand-icon-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .brand-title {
+      font-size: 17px;
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .brand-title span {
+      color: var(--primary);
+    }
+
+    .brand-tag {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--primary);
+      background: var(--primary-subtle);
+      border: 1px solid rgba(249, 115, 22, 0.3);
+      padding: 4px 8px;
+      border-radius: 4px;
+      letter-spacing: 0.6px;
+    }
+
+    .nav-menu {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      list-style: none;
+    }
+
+    .nav-menu a {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: var(--radius-full);
+      letter-spacing: -0.01em;
+      transition: color 140ms ease, background 140ms ease;
+    }
+
+    .nav-menu a:hover {
+      color: #FFFFFF;
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .nav-cta-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-pill-sm {
+      padding: 8px 18px;
+      font-size: 13px;
+      font-weight: 700;
+      border-radius: var(--radius-full);
+    }
+
+    /* Buttons: Emil Kowalski Micro-Press Feedback */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      text-decoration: none;
+      cursor: pointer;
+      font-family: inherit;
+      user-select: none;
+      white-space: nowrap;
+      position: relative;
+      transition: transform 140ms var(--ease-out), box-shadow 140ms var(--ease-out), background 140ms ease, border-color 140ms ease;
+    }
+
+    .btn:active {
+      transform: scale(0.96) !important;
+      transition-duration: 70ms;
+    }
+
+    .btn-glow-primary {
+      background: linear-gradient(180deg, #C2410C 0%, #9A3412 100%);
+      color: #FFFFFF;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-bottom: 1px solid rgba(0, 0, 0, 0.5);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .btn-glow-primary:hover {
+        background: linear-gradient(180deg, #D9480F 0%, #9A3412 100%);
+        transform: translateY(-2px);
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.6);
+      }
+    }
+
+    .btn-glass {
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      border: 1px solid var(--border-subtle);
+      border-top: 1px solid var(--border-light);
+      backdrop-filter: blur(12px);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .btn-glass:hover {
+        background: rgba(255, 255, 255, 0.09);
+        border-color: rgba(255, 255, 255, 0.3);
+        color: #FFFFFF;
+        transform: translateY(-2px);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      }
+    }
+
+    .btn-whatsapp-pill {
+      background: linear-gradient(180deg, #15803D 0%, #166534 100%);
+      color: #FFFFFF;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .btn-whatsapp-pill:hover {
+        background: linear-gradient(180deg, #166534 0%, #14532D 100%);
+        transform: translateY(-2px);
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.6);
+      }
+    }
+
+    .btn-hero {
+      padding: 16px 36px;
+      font-size: 16px;
+      font-weight: 700;
+      border-radius: var(--radius-full);
+      letter-spacing: -0.01em;
+    }
+
+    /* Mobile Drawer */
+    .mobile-menu-btn {
+      display: none;
+      background: transparent;
+      border: none;
+      color: #FFFFFF;
+      padding: 6px;
+      cursor: pointer;
+    }
+
+    .mobile-drawer-overlay {
+      position: fixed;
+      top: 86px;
+      left: 20px;
+      right: 20px;
+      background: rgba(9, 14, 27, 0.95);
+      backdrop-filter: blur(24px);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      z-index: 99;
+      transform: translateY(-20px);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 220ms var(--ease-out), opacity 180ms ease;
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.9);
+    }
+
+    .mobile-drawer-overlay.open {
+      transform: translateY(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .mobile-drawer-overlay a {
+      color: var(--text);
+      text-decoration: none;
+      font-size: 15px;
+      font-weight: 600;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    /* ==========================================================================
+       HERO: CINEMATIC ART DIRECTION & CONIC LIGHTING
+       ========================================================================== */
+    .hero-section {
+      position: relative;
+      padding: 24px 20px 48px;
+      text-align: center;
+      overflow: hidden;
+    }
+
+    .hero-content {
+      position: relative;
+      z-index: 2;
+      max-width: 960px;
+      margin: 0 auto;
+    }
+
+    /* Shimmering Telemetry Badge Pill */
+    .hero-telemetry-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-top: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 5px 16px;
+      border-radius: var(--radius-full);
+      font-size: 12px;
+      font-weight: 700;
+      color: #E2E8F0;
+      backdrop-filter: blur(16px);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+      margin-bottom: 20px;
+      font-family: var(--font-mono);
+      letter-spacing: -0.01em;
+    }
+
+    .pulse-dot-green {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--emerald);
+      display: inline-block;
+    }
+
+    .hero-telemetry-badge .tag-highlight {
+      color: var(--primary);
+      font-weight: 800;
+    }
+
+    .hero-title {
+      font-size: clamp(38px, 5.2vw, 68px);
+      font-weight: 900;
+      letter-spacing: -0.045em;
+      line-height: 1.05;
+      margin-bottom: 18px;
+      color: #FFFFFF;
+    }
+
+    .hero-title .gradient-span {
+      color: #FFFFFF;
+    }
+
+    .hero-title .highlight-span {
+      color: #F97316;
+      display: inline-block;
+    }
+
+    .hero-subtitle {
+      font-size: clamp(16px, 1.6vw, 19px);
+      color: #CBD5E1;
+      line-height: 1.55;
+      max-width: 720px;
+      margin: 0 auto 24px;
+      letter-spacing: -0.015em;
+    }
+
+    .hero-actions-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 32px;
+    }
+
+    /* ==========================================================================
+       TV SIMULATOR: ELEVATED CHASSIS & WALL PERSPECTIVE
+       ========================================================================== */
+    .tv-stage-container {
+      max-width: 1040px;
+      margin: 0 auto;
+      position: relative;
+      z-index: 2;
+    }
+
+    /* Interactive Channel Switcher Controls (Above TV) */
+    .tv-interactive-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .channel-pills-list {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+      padding: 4px;
+      background: rgba(10, 15, 30, 0.85);
+      border: 1px solid var(--border-subtle);
+      border-top: 1px solid var(--border-light);
+      border-radius: var(--radius-full);
+      backdrop-filter: blur(16px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    }
+
+    .channel-pill-btn {
+      background: transparent;
+      border: none;
+      color: #94A3B8;
+      padding: 6px 14px;
+      border-radius: var(--radius-full);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 120ms ease, background 120ms ease, transform 100ms var(--ease-out);
+      font-family: inherit;
+      user-select: none;
+    }
+
+    .channel-pill-btn:active {
+      transform: scale(0.96);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .channel-pill-btn:hover {
+        color: #FFFFFF;
+        background: rgba(255, 255, 255, 0.08);
+      }
+    }
+
+    .channel-pill-btn.active {
+      background: rgba(255, 255, 255, 0.15);
+      color: #FFFFFF;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    }
+
+    .tv-hud-stats {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11.5px;
+      font-family: var(--font-mono);
+      color: #94A3B8;
+    }
+
+    .tv-hud-chip {
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid var(--border-subtle);
+      border-top: 1px solid var(--border-light);
+      padding: 5px 12px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      backdrop-filter: blur(8px);
+    }
+
+    .tv-btn-offline-toggle {
+      background: rgba(239, 68, 68, 0.1);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #FCA5A5;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 140ms ease, transform 100ms var(--ease-out), border-color 140ms ease;
+      user-select: none;
+    }
+
+    .tv-btn-offline-toggle:active {
+      transform: scale(0.96);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .tv-btn-offline-toggle:hover {
+        background: rgba(239, 68, 68, 0.2);
+        border-color: rgba(239, 68, 68, 0.6);
+        color: #FFFFFF;
+      }
+    }
+
+    .tv-btn-offline-toggle.offline-active {
+      background: rgba(16, 185, 129, 0.15);
+      border-color: rgba(16, 185, 129, 0.5);
+      color: #6EE7B7;
+    }
+
+    /* TV Physical Bezel & Commercial Hardware Realism */
+    .tv-stage-container {
+      max-width: 1040px;
+      margin: 0 auto;
+      position: relative;
+      z-index: 2;
+    }
+
+    .tv-wall-ambient-backlight {
+      position: absolute;
+      inset: -20px -35px;
+      border-radius: 36px;
+      background: var(--stage-glow, rgba(250, 102, 14, 0.45));
+      filter: blur(80px);
+      opacity: 0.65;
+      pointer-events: none;
+      z-index: 1;
+      transition: background 700ms var(--ease-out);
+    }
+
+    .tv-bezel-frame {
+      background: #060913;
+      border: 11px solid #0D1322;
+      border-bottom: 24px solid #0D1322;
+      padding: 0;
+      border-radius: 14px;
+      box-shadow: 
+        0 45px 120px -20px rgba(0, 0, 0, 0.95),
+        0 20px 45px rgba(0, 0, 0, 0.8),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      overflow: hidden;
+      aspect-ratio: 16 / 9;
+      position: relative;
+      z-index: 2;
+    }
+
+    .tv-chin-bar {
+      position: absolute;
+      bottom: 2px;
+      left: 0;
+      right: 0;
+      height: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      z-index: 10;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .tv-chin-brand {
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      color: rgba(255, 255, 255, 0.35);
+      font-weight: 700;
+      font-family: var(--font-mono);
+      margin: 0 auto;
+      transform: translateX(12px);
+    }
+
+    .tv-chin-sensor {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tv-chin-led {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #10B981;
+    }
+
+    /* Floating Frosted-Glass Metric Card (Inspired by User Reference Image) */
+    .tv-floating-metric-card {
+      position: absolute;
+      bottom: -22px;
+      left: -20px;
+      z-index: 25;
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(24px) saturate(190%);
+      -webkit-backdrop-filter: blur(24px) saturate(190%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-top: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 16px;
+      padding: 14px 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 4px 12px rgba(0, 0, 0, 0.3);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      pointer-events: none;
+      user-select: none;
+      animation: floatMetric 6s ease-in-out infinite;
+    }
+
+    @keyframes floatMetric {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-5px); }
+    }
+
+    .tv-metric-number {
+      font-size: 32px;
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      color: #FFFFFF;
+      line-height: 1;
+    }
+
+    .tv-metric-texts {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .tv-metric-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: #F8FAFC;
+    }
+
+    .tv-metric-sub {
+      font-size: 11px;
+      color: #CBD5E1;
+      font-weight: 500;
+    }
+
+    .tv-metric-avatar-box {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      overflow: hidden;
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+      background: #0284C7;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+    }
+
+    .spot-new-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: #EF4444;
+      color: #FFFFFF;
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+      transform: rotate(-10deg);
+      flex-shrink: 0;
+    }
+
+    .tv-glass-glare {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.015) 35%, transparent 60%);
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .tv-multi-zone-grid {
+      display: grid;
+      grid-template-columns: 2.3fr 1fr;
+      grid-template-rows: 1fr auto;
+      height: 100%;
+      width: 100%;
+      background: #020617;
+      color: #FFFFFF;
+      border-radius: 4px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* TV Main Zone */
+    .tv-main-spot-zone {
+      background: #0B1120;
+      position: relative;
+      padding: 16px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .tv-top-status-bar {
+      position: absolute;
+      top: 10px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 10;
+    }
+
+    .tv-live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(8px);
+      padding: 3px 10px;
+      border-radius: var(--radius-full);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      font-weight: 700;
+      font-size: 11px;
+      color: #F8FAFC;
+      letter-spacing: 0.5px;
+    }
+
+    .tv-spot-cycle-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(8px);
+      padding: 3px 10px;
+      border-radius: var(--radius-full);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      font-size: 11px;
+      font-weight: 600;
+      color: #CBD5E1;
+      font-family: var(--font-mono);
+    }
+
+    .tv-spot-slides-box {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      margin-top: 26px;
+      margin-bottom: 38px;
+    }
+
+    .tv-spot-slide {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      transform: scale(0.97);
+      pointer-events: none;
+      transition: opacity 380ms var(--ease-out), transform 380ms var(--ease-out);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .tv-spot-slide.active {
+      opacity: 1;
+      transform: scale(1);
+      pointer-events: auto;
+    }
+
+    .spot-content-body {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      height: 100%;
+      padding: 6px 4px;
+    }
+
+    .spot-split-grid {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 16px;
+      align-items: center;
+    }
+
+    .spot-badge-industry {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      color: var(--spot-accent);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .spot-headline {
+      font-size: clamp(18px, 2.2vw, 24px);
+      font-weight: 900;
+      line-height: 1.1;
+      letter-spacing: -0.025em;
+      margin-bottom: 8px;
+    }
+
+    .spot-headline .accent {
+      color: var(--spot-accent);
+    }
+
+    .spot-description {
+      font-size: 11.5px;
+      color: #CBD5E1;
+      line-height: 1.4;
+      margin-bottom: 10px;
+    }
+
+    .spot-tags-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .spot-tag-chip {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 4px;
+      color: #F1F5F9;
+    }
+
+    .spot-frame-container {
+      position: relative;
+      border-radius: 8px;
+      overflow: hidden;
+      aspect-ratio: 4 / 3;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6);
+    }
+
+    .spot-frame-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .spot-laser-sweep {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--spot-accent), transparent);
+      animation: laserSweep 3s ease-in-out infinite;
+    }
+
+    @keyframes laserSweep {
+      0% { top: 0%; opacity: 0; }
+      50% { opacity: 0.8; }
+      100% { top: 100%; opacity: 0; }
+    }
+
+    .spot-footer-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .spot-price-block {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .spot-price-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      color: #CBD5E1;
+      font-weight: 700;
+    }
+
+    .spot-price-figure {
+      font-size: 22px;
+      font-weight: 900;
+      color: #FFFFFF;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+    }
+
+    .spot-price-note {
+      font-size: 11px;
+      color: #CBD5E1;
+    }
+
+    .spot-qr-card-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(0, 0, 0, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 5px 10px;
+      border-radius: 6px;
+    }
+
+    .spot-qr-text strong {
+      display: block;
+      font-size: 11.5px;
+      color: #FFFFFF;
+    }
+
+    .spot-qr-text span {
+      font-size: 11px;
+      color: #CBD5E1;
+    }
+
+    /* TV Bottom Controls */
+    .tv-controls-bottom {
+      position: absolute;
+      bottom: 8px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      z-index: 10;
+    }
+
+    .tv-progress-rail {
+      flex: 1;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .tv-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--primary);
+      border-radius: 2px;
+      transition: width 100ms linear;
+    }
+
+    .tv-dots-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tv-dot-btn {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.25);
+      border: none;
+      cursor: pointer;
+      transition: width var(--duration-normal) var(--ease-out), background-color var(--duration-normal) ease;
+    }
+
+    .tv-dot-btn.active {
+      width: 20px;
+      border-radius: 999px;
+      background: var(--primary);
+    }
+
+    /* TV Side Zone (Widgets) */
+    .tv-sidebar-zone {
+      background: #0B1120;
+      border-left: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .tv-widget-card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .tv-widget-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .tv-widget-title {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      color: #CBD5E1;
+      text-transform: uppercase;
+    }
+
+    .weather-city-name {
+      font-size: 12px;
+      font-weight: 700;
+      color: #F1F5F9;
+    }
+
+    .weather-temp-num {
+      font-size: 22px;
+      font-weight: 900;
+      color: #FFFFFF;
+    }
+
+    .clock-display-text {
+      font-size: 24px;
+      font-weight: 900;
+      color: #FFFFFF;
+      letter-spacing: 0.5px;
+      font-family: var(--font-mono);
+    }
+
+    .clock-date-text {
+      font-size: 11.5px;
+      color: #CBD5E1;
+    }
+
+    /* Emil Blur Crossfade */
+    .blur-crossfade-content {
+      transition: opacity 160ms ease, filter 160ms ease;
+    }
+
+    .blur-crossfade-content.transitioning {
+      opacity: 0.4;
+      filter: blur(2px);
+    }
+
+    /* Ticker News Bar */
+    .tv-ticker-bar {
+      grid-column: 1 / -1;
+      background: #060A14;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      padding: 8px 14px;
+      font-size: 11px;
+      overflow: hidden;
+    }
+
+    .ticker-lead-badge {
+      background: var(--primary);
+      color: #0F172A;
+      font-weight: 900;
+      padding: 0 12px;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      letter-spacing: 0.5px;
+      font-size: 11px;
+      z-index: 2;
+    }
+
+    .ticker-scroll-track {
+      display: inline-block;
+      white-space: nowrap;
+      animation: tickerMarquee 26s linear infinite;
+    }
+
+    .ticker-scroll-track span {
+      margin-right: 48px;
+      color: #CBD5E1;
+    }
+
+    .ticker-scroll-track strong {
+      color: #FB923C;
+    }
+
+    @keyframes tickerMarquee {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+
+    .tv-hardware-signature {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px 0;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #94A3B8;
+      letter-spacing: 0.5px;
+    }
+
+    .hardware-led-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .hardware-led-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #10B981;
+    }
+
+    .hardware-certified-tag {
+      background: rgba(255, 255, 255, 0.04);
+      padding: 4px 10px;
+      border-radius: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: #94A3B8;
+      font-weight: 700;
+    }
+
+    /* Emil Kowalski Sonner Toast Notification System */
+    .sonner-container {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      z-index: 10000;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .sonner-toast {
+      pointer-events: auto;
+      background: rgba(11, 17, 33, 0.94);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-top: 1px solid rgba(255, 255, 255, 0.35);
+      padding: 14px 18px;
+      border-radius: 14px;
+      box-shadow: 0 20px 40px -8px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(0, 0, 0, 0.6);
+      color: #F8FAFC;
+      font-size: 13px;
+      line-height: 1.4;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      max-width: 380px;
+      transform: translateY(16px) scale(0.96);
+      opacity: 0;
+      transition: transform 300ms var(--ease-out), opacity 300ms var(--ease-out);
+    }
+
+    .sonner-toast.sonner-visible {
+      transform: translateY(0) scale(1);
+      opacity: 1;
+    }
+
+    .sonner-toast-icon {
+      font-size: 18px;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .sonner-toast-title {
+      font-weight: 700;
+      color: #FFFFFF;
+      font-size: 13.5px;
+      margin-bottom: 2px;
+    }
+
+    .sonner-toast-desc {
+      color: #94A3B8;
+      font-size: 12px;
+    }
+
+    /* ==========================================================================
+       SOCIAL PROOF STRIP
+       ========================================================================== */
+    .proof-banner {
+      background: rgba(255, 255, 255, 0.02);
+      border-top: 1px solid var(--border-subtle);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 44px 20px;
+      position: relative;
+    }
+
+    .proof-grid-4 {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 28px;
+      text-align: center;
+    }
+
+    .proof-card-item {
+      padding: 12px;
+    }
+
+    .proof-value {
+      font-size: clamp(34px, 4vw, 48px);
+      font-weight: 900;
+      color: #FFFFFF;
+      letter-spacing: -0.04em;
+      line-height: 1.05;
+      margin-bottom: 6px;
+    }
+
+    .proof-value span {
+      color: var(--primary);
+    }
+
+    .proof-label {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    /* ==========================================================================
+       AWWWARDS BENTO GRID ARCHITECTURE (Product Highlights)
+       ========================================================================== */
+    .bento-section {
+      padding: 120px 20px;
+      max-width: 1160px;
+      margin: 0 auto;
+    }
+
+    .section-title-wrap {
+      text-align: center;
+      max-width: 780px;
+      margin: 0 auto 64px;
+    }
+
+    .section-tag {
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--primary);
+      margin-bottom: 12px;
+      display: block;
+    }
+
+    .section-headline {
+      font-size: clamp(28px, 3.8vw, 44px);
+      font-weight: 900;
+      letter-spacing: -0.035em;
+      line-height: 1.12;
+      color: #FFFFFF;
+      margin-bottom: 18px;
+    }
+
+    .bento-grid {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 24px;
+    }
+
+    .bento-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-top: 1px solid var(--border-light);
+      border-radius: var(--radius-xl);
+      padding: 38px 34px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 16px 40px -10px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      transition: transform var(--duration-normal) var(--ease-out), border-color var(--duration-normal) ease;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .bento-card:hover {
+        border-color: rgba(255, 255, 255, 0.25);
+        border-top-color: rgba(255, 255, 255, 0.45);
+        transform: translateY(-3px);
+      }
+    }
+
+    .bento-card-full {
+      grid-column: 1 / -1;
+    }
+
+    .bento-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .bento-icon-svg {
+      width: 28px;
+      height: 28px;
+      color: var(--primary);
+    }
+
+    .bento-card h3 {
+      font-size: 22px;
+      font-weight: 800;
+      color: #FFFFFF;
+      letter-spacing: -0.02em;
+    }
+
+    .bento-card p {
+      font-size: 15px;
+      color: var(--text-muted);
+      line-height: 1.6;
+      margin-bottom: 24px;
+    }
+
+    /* Interactive Offline Simulator Card */
+    .offline-interactive-box {
+      background: #02050E;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .offline-sim-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .offline-status-indicator {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--emerald);
+      font-family: var(--font-mono);
+    }
+
+    .sim-toggle-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--border-light);
+      color: #FFFFFF;
+      padding: 6px 14px;
+      border-radius: var(--radius-full);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 120ms ease;
+    }
+
+    .sim-toggle-btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    /* ==========================================================================
+       LIVING TV CARDS ORCHESTRATION & RADIAL STAGES (AGENTFLOW INSPIRATION)
+       ========================================================================== */
+    .tv-swarm-section {
+      padding: 70px 20px 90px;
+      max-width: 1140px;
+      margin: 0 auto;
+      position: relative;
+    }
+
+    .tv-swarm-container {
+      background: radial-gradient(circle at 50% 10%, rgba(250, 102, 14, 0.12) 0%, rgba(8, 14, 28, 0.8) 75%);
+      border: 1px solid var(--border-subtle);
+      border-top: 1px solid rgba(250, 102, 14, 0.3);
+      border-radius: var(--radius-xl);
+      padding: 44px 36px 28px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.7);
+    }
+
+    .tv-swarm-header {
+      text-align: center;
+      max-width: 720px;
+      margin: 0 auto 36px;
+    }
+
+    .tv-swarm-stage-canvas {
+      position: relative;
+      height: 330px;
+      width: 100%;
+      margin-bottom: 24px;
+      overflow: hidden;
+    }
+
+    /* Column Headers in Organized Mode */
+    .tv-swarm-cols-header {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      pointer-events: none;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 6px 12px;
+      opacity: 0;
+      transition: opacity 300ms var(--ease-out);
+      z-index: 10;
+    }
+
+    .tv-swarm-container.is-organized .tv-swarm-cols-header {
+      opacity: 1;
+    }
+
+    .tv-col-meta {
+      text-align: center;
+    }
+
+    .tv-col-count {
+      font-size: 32px;
+      font-weight: 900;
+      color: #FFFFFF;
+      font-family: var(--font-mono);
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .tv-col-count span {
+      color: var(--primary);
+    }
+
+    .tv-col-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: #94A3B8;
+      margin-top: 4px;
+    }
+
+    /* Individual Mini TV Card */
+    .mini-tv-card {
+      position: absolute;
+      width: 38px;
+      height: 24px;
+      background: #090E1A;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 4px;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.6);
+      padding: 2px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: transform 650ms var(--ease-out), opacity 400ms var(--ease-out), border-color 200ms ease;
+      cursor: pointer;
+      user-select: none;
+      z-index: 5;
+    }
+
+    .mini-tv-card:hover {
+      transform: scale(1.35) !important;
+      z-index: 60 !important;
+      border-color: var(--primary);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.8);
+    }
+
+    .mini-tv-inner {
+      width: 100%;
+      height: 100%;
+      background: #020611;
+      border-radius: 2px;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 2px;
+      padding: 2px 3px;
+    }
+
+    .mini-tv-line {
+      height: 2px;
+      border-radius: 1px;
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    .mini-tv-line.accent {
+      background: var(--primary);
+      width: 70%;
+    }
+
+    .mini-tv-line.cyan {
+      background: var(--cyan);
+      width: 85%;
+    }
+
+    .mini-tv-dot {
+      position: absolute;
+      bottom: 2px;
+      right: 2px;
+      width: 2.5px;
+      height: 2.5px;
+      border-radius: 50%;
+      background: #10B981;
+    }
+
+    /* Bottom Control Bar (Image 9 style) */
+    .tv-swarm-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(4, 9, 20, 0.85);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px 18px;
+      gap: 16px;
+    }
+
+    .tv-swarm-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .tv-swarm-hub-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: #FA660E;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+    }
+
+    .tv-swarm-bar-text strong {
+      display: block;
+      color: #FFFFFF;
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    .tv-swarm-bar-text span {
+      color: #CBD5E1;
+      font-size: 12.5px;
+    }
+
+    .tv-scatter-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-full);
+      padding: 9px 20px;
+      color: #FFFFFF;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: inherit;
+      transition: background 160ms var(--ease-out), transform 160ms var(--ease-out), border-color 160ms var(--ease-out);
+      white-space: nowrap;
+    }
+
+    .tv-scatter-btn:hover {
+      background: rgba(250, 102, 14, 0.15);
+      border-color: var(--primary);
+    }
+
+    .tv-scatter-btn:active {
+      transform: scale(0.97);
+    }
+
+    /* Stage 2: 24H Radial TV Clock */
+    .tv-radial-clock-container {
+      position: relative;
+      width: 100%;
+      height: 350px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      margin-top: 16px;
+      background: #02050E;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+    }
+
+    .tv-radial-dial {
+      position: relative;
+      width: 290px;
+      height: 290px;
+      border-radius: 50%;
+      border: 1px dashed rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .tv-radial-center {
+      width: 110px;
+      height: 110px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #0F172A 0%, #030712 100%);
+      border: 1px solid rgba(250, 102, 14, 0.35);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.8);
+      z-index: 10;
+    }
+
+    .tv-radial-24h {
+      font-size: 34px;
+      font-weight: 900;
+      color: #FFFFFF;
+      letter-spacing: -0.04em;
+      line-height: 1;
+    }
+
+    .tv-radial-sub {
+      font-size: 9.5px;
+      font-weight: 800;
+      color: var(--primary);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-top: 4px;
+    }
+
+    .radial-tv-item {
+      position: absolute;
+      width: 26px;
+      height: 17px;
+      background: #090E1A;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 3px;
+      padding: 1.5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: border-color 200ms ease, transform 200ms ease;
+    }
+
+    .radial-tv-item.is-active {
+      border-color: var(--primary);
+      background: rgba(250, 102, 14, 0.15);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+    }
+
+    .radial-tv-item-screen {
+      width: 100%;
+      height: 100%;
+      background: #020611;
+      border-radius: 1.5px;
+    }
+
+    .radial-tv-item.is-active .radial-tv-item-screen {
+      background: var(--primary);
+    }
+
+    /* Stage 3: Cloud Distribution Pipeline */
+    .tv-pipeline-stage {
+      display: grid;
+      grid-template-columns: 1fr auto 1.35fr;
+      gap: 20px;
+      align-items: center;
+      background: #02050E;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 24px 20px;
+      margin-top: 16px;
+      overflow: hidden;
+    }
+
+    .tv-pipeline-incoming {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .pipeline-raw-card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 8px 12px;
+      font-size: 12px;
+      color: #CBD5E1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      animation: pipelineStream 3.5s infinite ease-in-out alternate;
+    }
+
+    .pipeline-raw-card:nth-child(2) { animation-delay: 0.5s; }
+    .pipeline-raw-card:nth-child(3) { animation-delay: 1.0s; }
+
+    @keyframes pipelineStream {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(5px); }
+    }
+
+    .arco-hub-processor {
+      width: 78px;
+      height: 78px;
+      border-radius: var(--radius-md);
+      background: linear-gradient(135deg, #FA660E, #D65207);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 8px;
+      position: relative;
+    }
+
+    .arco-hub-processor img {
+      width: 36px;
+      height: 36px;
+      object-fit: contain;
+    }
+
+    .tv-pipeline-outgoing {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .pipeline-channel-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 7px 10px;
+      font-size: 11.5px;
+      color: #CBD5E1;
+    }
+
+    .pipeline-channel-row span {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .pipeline-tvs-pack {
+      display: flex;
+      gap: 4px;
+    }
+
+    .pipeline-mini-display {
+      width: 18px;
+      height: 12px;
+      background: #030712;
+      border: 1px solid var(--primary);
+      border-radius: 2px;
+    }
+
+    @media (max-width: 860px) {
+      .tv-pipeline-stage {
+        grid-template-columns: 1fr;
+        gap: 16px;
+      }
+      .arco-hub-processor {
+        margin: 0 auto;
+      }
+    }
+
+
+
+    /* ==========================================================================
+       SEGMENTOS: INTERACTIVE SHOWCASE (EMIL KOWALSKI CRAFT & MOTION)
+       ========================================================================== */
+    .segments-section {
+      padding: 110px 20px;
+      max-width: 1200px;
+      margin: 0 auto;
+      position: relative;
+    }
+
+    .seg-header-wrap {
+      text-align: center;
+      max-width: 760px;
+      margin: 0 auto 40px;
+    }
+
+    /* Emil Kowalski Sliding Pill Control */
+    .seg-tabs-outer {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 44px;
+    }
+
+    .seg-tabs-track {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-full);
+      padding: 5px;
+      gap: 4px;
+      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
+      max-width: 100%;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .seg-tabs-track::-webkit-scrollbar {
+      display: none;
+    }
+
+    .seg-glider {
+      position: absolute;
+      top: 5px;
+      bottom: 5px;
+      left: 0;
+      width: 0;
+      border-radius: var(--radius-full);
+      background: linear-gradient(135deg, #EA580C, #C2410C);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      pointer-events: none;
+      z-index: 1;
+      transform: translateX(0);
+      transition: transform 240ms var(--ease-out), width 240ms var(--ease-out);
+    }
+
+    .seg-nav-tab {
+      position: relative;
+      z-index: 2;
+      background: transparent;
+      border: none;
+      padding: 10px 22px;
+      color: #94A3B8;
+      font-size: 14.5px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      border-radius: var(--radius-full);
+      white-space: nowrap;
+      transition: color 180ms var(--ease-out), transform 160ms var(--ease-out);
+      user-select: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .seg-nav-tab:hover {
+      color: #F8FAFC;
+    }
+
+    .seg-nav-tab.active {
+      color: #FFFFFF;
+      font-weight: 800;
+    }
+
+    .seg-nav-tab:active {
+      transform: scale(0.97);
+    }
+
+    /* Showcase 2-Column Stage */
+    .seg-showcase-stage {
+      display: grid;
+      grid-template-columns: 1fr 1.35fr;
+      gap: 36px;
+      align-items: stretch;
+    }
+
+    /* Left: Information & Value Proposition */
+    .seg-info-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-top: 1px solid var(--border-light);
+      border-radius: var(--radius-xl);
+      padding: 38px 36px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(16px);
+      transition: filter 180ms var(--ease-out), opacity 180ms var(--ease-out);
+    }
+
+    .seg-tag-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--primary);
+      background: rgba(249, 115, 22, 0.1);
+      border: 1px solid rgba(249, 115, 22, 0.25);
+      border-radius: var(--radius-full);
+      padding: 5px 14px;
+      margin-bottom: 18px;
+      align-self: flex-start;
+    }
+
+    .seg-tag-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--primary);
+    }
+
+    .seg-headline {
+      font-size: 26px;
+      font-weight: 800;
+      color: #FFFFFF;
+      line-height: 1.28;
+      margin-bottom: 14px;
+      letter-spacing: -0.02em;
+    }
+
+    .seg-summary {
+      color: #94A3B8;
+      font-size: 15.5px;
+      line-height: 1.6;
+      margin-bottom: 24px;
+    }
+
+    .seg-benefits-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-bottom: 26px;
+    }
+
+    .seg-benefit-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      font-size: 14px;
+      color: #CBD5E1;
+      line-height: 1.45;
+    }
+
+    .seg-benefit-icon {
+      flex-shrink: 0;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: var(--cyan);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      margin-top: 1px;
+    }
+
+    .seg-metric-box {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .seg-metric-num {
+      font-size: 28px;
+      font-weight: 900;
+      color: #FB923C;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      white-space: nowrap;
+    }
+
+    .seg-metric-label {
+      font-size: 13px;
+      color: #CBD5E1;
+      line-height: 1.4;
+    }
+
+    .seg-action-btn {
+      width: 100%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 13px 24px;
+      border-radius: var(--radius-md);
+      font-weight: 700;
+      font-size: 15px;
+      text-decoration: none;
+      background: #C2410C;
+      color: #FFFFFF;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+      transition: transform 160ms var(--ease-out), background 160ms var(--ease-out);
+    }
+
+    .seg-action-btn:hover {
+      background: #EA580C;
+    }
+
+    .seg-action-btn:active {
+      transform: scale(0.97);
+    }
+
+    /* Right: Living Screen Chassis (Simulated 4K Smart Display) */
+    .seg-display-chassis {
+      position: relative;
+      border-radius: var(--radius-xl);
+      background: #02050E;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.85);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-height: 480px;
+    }
+
+    .seg-tv-chrome {
+      position: relative;
+      z-index: 2;
+      background: rgba(10, 15, 29, 0.9);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #94A3B8;
+      backdrop-filter: blur(12px);
+    }
+
+    .seg-tv-status-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 11.5px;
+      letter-spacing: 0.04em;
+    }
+
+    .seg-pulse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #10B981;
+    }
+
+    .seg-tv-status-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Emil Kowalski Blur-Crossfade Container */
+    .seg-screen-viewport {
+      position: relative;
+      z-index: 1;
+      flex: 1;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: filter 180ms var(--ease-out), opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+      transform-origin: center;
+    }
+
+    .seg-screen-viewport.is-transitioning {
+      filter: blur(2.5px);
+      opacity: 0.65;
+      transform: scale(0.985);
+    }
+
+    /* Vertical Template Styles */
+    .seg-board-header {
+      border-radius: var(--radius-sm);
+      padding: 9px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .gastro-board-header {
+      background: linear-gradient(90deg, rgba(234, 88, 12, 0.2), rgba(249, 115, 22, 0.05));
+      border: 1px solid rgba(249, 115, 22, 0.3);
+    }
+
+    .gym-board-header {
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.2), rgba(56, 189, 248, 0.05));
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    .clinic-board-header {
+      background: linear-gradient(90deg, rgba(16, 185, 129, 0.2), rgba(16, 185, 129, 0.05));
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+
+    .retail-board-header {
+      background: linear-gradient(90deg, rgba(239, 68, 68, 0.2), rgba(249, 115, 22, 0.05));
+      border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+
+    .gastro-items-grid {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 16px;
+      flex: 1;
+    }
+
+    .gastro-item-row {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .gastro-price {
+      font-size: 16px;
+      font-weight: 800;
+      color: #FB923C;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .gastro-side-spotlight {
+      background: linear-gradient(180deg, rgba(249, 115, 22, 0.12), rgba(0, 0, 0, 0.4));
+      border: 1px solid rgba(249, 115, 22, 0.25);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      text-align: center;
+    }
+
+    .gym-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 16px;
+      flex: 1;
+    }
+
+    .gym-wod-card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .gym-timer-box {
+      background: #02050E;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: var(--radius-sm);
+      padding: 8px;
+      text-align: center;
+      margin-top: 10px;
+    }
+
+    .gym-timer-num {
+      font-family: var(--font-mono);
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--cyan);
+      letter-spacing: 2px;
+    }
+
+    .gym-leaderboard-box {
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .clinic-ticket-card {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(0, 0, 0, 0.6));
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      text-align: center;
+      margin-bottom: 14px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+    }
+
+    .clinic-ticket-number {
+      font-family: var(--font-mono);
+      font-size: 44px;
+      font-weight: 900;
+      color: #34D399;
+      letter-spacing: 3px;
+      margin: 8px 0;
+    }
+
+    .clinic-history-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .clinic-history-item {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 8px;
+      text-align: center;
+      font-size: 12px;
+    }
+
+    .retail-spotlight {
+      background: linear-gradient(135deg, rgba(239, 68, 68, 0.14), rgba(0, 0, 0, 0.5));
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .retail-promo-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .retail-promo-card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 10px;
+      text-align: center;
+    }
+
+    /* Responsive adjustments */
+    @media (max-width: 960px) {
+      .seg-showcase-stage {
+        grid-template-columns: 1fr;
+        gap: 24px;
+      }
+      .gastro-items-grid,
+      .gym-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* ==========================================================================
+       HARDWARE COMPATIBILITY DECK
+       ========================================================================== */
+    .hardware-section-wrap {
+      padding: 100px 20px;
+      background: #040814;
+      border-top: 1px solid var(--border-subtle);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .hardware-grid-4 {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 20px;
+    }
+
+    .hardware-pill-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-top: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 26px 22px;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+      transition: transform 140ms var(--ease-out), border-color 140ms ease;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .hardware-pill-card:hover {
+        transform: translateY(-3px);
+        border-color: rgba(255, 255, 255, 0.25);
+      }
+    }
+
+    .hw-icon-wrap {
+      color: var(--primary);
+      margin-bottom: 14px;
+    }
+
+    .hardware-pill-card h4 {
+      font-size: 18px;
+      color: #FFFFFF;
+      margin-bottom: 6px;
+      font-weight: 800;
+    }
+
+    .hardware-pill-card p {
+      font-size: 13.5px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    /* ==========================================================================
+       PRICING TIERS (Segmented Control + High Fidelity Glass Cards)
+       ========================================================================== */
+    .pricing-section-wrap {
+      padding: 72px 20px;
+      max-width: 1160px;
+      margin: 0 auto;
+    }
+
+    .segmented-control-container {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 20px;
+    }
+
+    .segmented-control-track {
+      position: relative;
+      display: inline-flex;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-subtle);
+      border-top: 1px solid var(--border-light);
+      padding: 4px;
+      border-radius: var(--radius-full);
+      backdrop-filter: blur(12px);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    }
+
+    .segmented-slider-thumb {
+      position: absolute;
+      top: 4px;
+      bottom: 4px;
+      left: 4px;
+      width: calc(50% - 4px);
+      background: #C2410C;
+      border-radius: var(--radius-full);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+      transition: transform var(--duration-normal) var(--ease-out);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .segmented-slider-thumb.annual {
+      transform: translateX(100%);
+    }
+
+    .segmented-tab-btn {
+      position: relative;
+      z-index: 2;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 10px 26px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      border-radius: var(--radius-full);
+      transition: color 120ms ease;
+      white-space: nowrap;
+      user-select: none;
+      font-family: inherit;
+    }
+
+    .segmented-tab-btn.active {
+      color: #FFFFFF;
+    }
+
+    .pricing-tiers-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+      align-items: stretch;
+    }
+
+    .pricing-tier-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-top: 1px solid var(--border-light);
+      border-radius: var(--radius-xl);
+      padding: 40px 32px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+      transition: transform 200ms var(--ease-out), border-color 200ms ease;
+    }
+
+    .pricing-tier-card.featured {
+      border-color: rgba(249, 115, 22, 0.45);
+      background: linear-gradient(180deg, #15223E 0%, var(--bg-card) 100%);
+      position: relative;
+      box-shadow: 0 24px 60px -10px rgba(0, 0, 0, 0.9);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .pricing-tier-card:hover {
+        transform: translateY(-4px);
+      }
+    }
+
+    .pricing-tier-card h3 {
+      font-size: 20px;
+      font-weight: 800;
+      color: #FFFFFF;
+      margin-bottom: 8px;
+    }
+
+    .pricing-tier-card .price {
+      font-size: 40px;
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      color: #FFFFFF;
+      margin: 14px 0 18px;
+    }
+
+    .pricing-tier-card .price span {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-muted);
+      letter-spacing: normal;
+    }
+
+    .pricing-tier-card ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin: 24px 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      padding-top: 20px;
+    }
+
+    .pricing-tier-card ul li {
+      font-size: 14px;
+      color: #CBD5E1;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .pricing-tier-card ul li::before {
+      content: "✓";
+      color: var(--emerald);
+      font-weight: 800;
+      font-size: 13px;
+    }
+
+    /* ==========================================================================
+       FAQ ACCORDION: Fluid CSS Grid Height
+       ========================================================================== */
+    .faq-section-wrap {
+      padding: 100px 20px;
+      max-width: 840px;
+      margin: 0 auto;
+    }
+
+    .faq-items-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .faq-accordion-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-top: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      transition: border-color 160ms ease;
+    }
+
+    .faq-accordion-box.open {
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .faq-trigger-btn {
+      width: 100%;
+      background: transparent;
+      border: none;
+      padding: 22px 26px;
+      text-align: left;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    .faq-rotator-icon {
+      font-size: 20px;
+      font-weight: 400;
+      color: #94A3B8;
+      transition: transform var(--duration-normal) var(--ease-out);
+    }
+
+    .faq-accordion-box.open .faq-rotator-icon {
+      transform: rotate(45deg);
+      color: var(--primary);
+    }
+
+    /* CSS Grid Fluid Expansion */
+    .faq-grid-expander {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows var(--duration-normal) var(--ease-out);
+    }
+
+    .faq-accordion-box.open .faq-grid-expander {
+      grid-template-rows: 1fr;
+    }
+
+    .faq-overflow-shield {
+      overflow: hidden;
+    }
+
+    .faq-body-text {
+      padding: 0 26px 24px;
+      color: var(--text-muted);
+      font-size: 15px;
+      line-height: 1.6;
+    }
+
+    /* ==========================================================================
+       CONVERSION CTA & FOOTER
+       ========================================================================== */
+    .cta-banner-final {
+      position: relative;
+      text-align: center;
+      padding: 110px 20px;
+      background: radial-gradient(circle at 50% 50%, #172648 0%, var(--bg) 75%);
+      border-top: 1px solid var(--border-subtle);
+      border-bottom: 1px solid var(--border-subtle);
+      overflow: hidden;
+    }
+
+    .footer-dark-strip {
+      background: #02050D;
+      padding: 80px 20px 40px;
+      border-top: 1px solid rgba(255, 255, 255, 0.04);
+    }
+
+    .footer-content-grid {
+      max-width: 1160px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 2fr 1fr 1fr 1fr;
+      gap: 48px;
+      margin-bottom: 60px;
+    }
+
+    .footer-about p {
+      color: var(--text-muted);
+      font-size: 14px;
+      line-height: 1.6;
+      margin-top: 14px;
+      max-width: 340px;
+    }
+
+    .footer-nav-col h5 {
+      font-size: 14px;
+      font-weight: 700;
+      color: #FFFFFF;
+      margin-bottom: 18px;
+    }
+
+    .footer-nav-col ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .footer-nav-col a {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 13.5px;
+      transition: color 140ms ease;
+    }
+
+    .footer-nav-col a:hover {
+      color: #FFFFFF;
+    }
+
+    .footer-legal-bar {
+      max-width: 1160px;
+      margin: 0 auto;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      padding-top: 30px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      color: var(--text-subtle);
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    /* Reveal On Scroll */
+    .reveal-on-scroll {
+      opacity: 0;
+      transform: translateY(16px);
+      transition: opacity 550ms var(--ease-out), transform 550ms var(--ease-out);
+    }
+
+    .reveal-on-scroll.is-revealed {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .stagger-1 { transition-delay: 40ms; }
+    .stagger-2 { transition-delay: 80ms; }
+    .stagger-3 { transition-delay: 120ms; }
+    .stagger-4 { transition-delay: 160ms; }
+
+    /* Accessibility */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+      .reveal-on-scroll { opacity: 1 !important; transform: none !important; }
+      .ticker-scroll-track { animation: none !important; transform: none !important; }
+      .spot-laser-sweep { display: none !important; }
+    }
+
+    /* Responsive */
+    @media (max-width: 992px) {
+      .bento-grid, .calc-container, .segment-showcase-card, .pricing-tiers-grid {
+        grid-template-columns: 1fr;
+      }
+      .hardware-grid-4, .proof-grid-4 {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .footer-content-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+      .tv-multi-zone-grid {
+        grid-template-columns: 1fr;
+      }
+      .tv-sidebar-zone {
+        border-left: none;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+      }
+    }
+
+    @media (max-width: 768px) {
+      .nav-menu, .nav-cta-wrap .btn-pill-sm {
+        display: none;
+      }
+      .mobile-menu-btn {
+        display: block;
+      }
+      .hardware-grid-4 {
+        grid-template-columns: 1fr;
+      }
+      .footer-content-grid {
+        grid-template-columns: 1fr;
+      }
+      .tv-bezel-frame {
+        border-width: 7px;
+        padding: 6px;
+      }
+      .channel-pills-list {
+        width: 100%;
+        overflow-x: auto;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- ========================================================================
+       FLOATING ISLAND HEADER DOCK
+       ======================================================================== -->
+  <header class="header-wrapper">
+    <nav class="navbar-pill">
+      <a href="/" class="brand-wrap" aria-label="Arco Indoor Início">
+        <div class="brand-icon-box">
+          <img src="assets/logo.png" alt="Arco Indoor" width="22" height="22" style="display: block; object-fit: contain;">
+        </div>
+        <div class="brand-title">
+          ARCO <span>INDOOR</span>
+          <span class="brand-tag">DOOH</span>
+        </div>
+      </a>
+
+      <ul class="nav-menu">
+        <li><a href="#simulador">Simulador TV</a></li>
+        <li><a href="#recursos">Recursos</a></li>
+        <li><a href="#segmentos">Segmentos</a></li>
+        <li><a href="#hardware">Hardware</a></li>
+        <li><a href="#precos">Planos</a></li>
+        <li><a href="#faq">Dúvidas</a></li>
+      </ul>
+
+      <div class="nav-cta-wrap">
+        <a href="/app" class="btn btn-glass btn-pill-sm">
+          Entrar no CMS
+        </a>
+        <a href="https://wa.me/5547997026699?text=Ol%C3%A1!%20Quero%20uma%20demonstra%C3%A7%C3%A3o%20do%20Arco%20Indoor"
+          target="_blank" class="btn btn-whatsapp-pill btn-pill-sm">
+          WhatsApp
+        </a>
+        <button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Abrir menu">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- Mobile Drawer Menu -->
+  <div class="mobile-drawer-overlay" id="mobileDrawer">
+    <a href="#simulador" onclick="toggleMobileMenu()">Simulador TV</a>
+    <a href="#recursos" onclick="toggleMobileMenu()">Recursos</a>
+    <a href="#segmentos" onclick="toggleMobileMenu()">Segmentos</a>
+    <a href="#hardware" onclick="toggleMobileMenu()">Hardware Homologado</a>
+    <a href="#precos" onclick="toggleMobileMenu()">Planos &amp; Preços</a>
+    <a href="#faq" onclick="toggleMobileMenu()">Dúvidas Frequentes</a>
+    <a href="/app" class="btn btn-glass" style="text-align: center; margin-top: 10px;">Acessar CMS</a>
+    <a href="https://wa.me/5547997026699?text=Ol%C3%A1!%20Quero%20uma%20demonstra%C3%A7%C3%A3o%20do%20Arco%20Indoor"
+      target="_blank" class="btn btn-whatsapp-pill" style="text-align: center;">Falar no WhatsApp</a>
+  </div>
+
+  <!-- ========================================================================
+       HERO: CINEMATIC ART DIRECTION
+       ======================================================================== -->
+  <section class="hero-section" id="simulador">
+    <div class="hero-content">
+      <h1 class="hero-title">
+        <span class="gradient-span">Transforme Qualquer Tela em um</span><br>
+        <span class="highlight-span">Canal Inteligente</span> de Vendas e Mídia
+      </h1>
+
+      <p class="hero-subtitle">
+        O CMS de digital signage definitivo para gerenciar TVs comerciais, cardápios digitais interativos e redes de publicidade DOOH. Agendamento remoto instantâneo, widgets ao vivo e reprodução contínua sem depender da estabilidade da internet.
+      </p>
+
+      <div class="hero-actions-row">
+        <a href="/app" class="btn btn-glow-primary btn-hero">
+          Começar Gratuitamente
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+        </a>
+        <a href="https://wa.me/5547997026699?text=Ol%C3%A1!%20Quero%20uma%20demonstra%C3%A7%C3%A3o%20guiada%20do%20Arco%20Indoor"
+          target="_blank" class="btn btn-glass btn-hero">
+          Solicitar Demonstração Guiada
+        </a>
+      </div>
+    </div>
+
+    <!-- TV Showpiece Stage -->
+    <div class="tv-stage-container">
+      <!-- Ambient Backlight Wall Glow (Dynamic Ambilight) -->
+      <div class="tv-wall-ambient-backlight" id="tvAmbientBacklight"></div>
+
+      <!-- TV Bezel -->
+      <div class="tv-bezel-frame">
+        <div class="tv-glass-glare"></div>
+
+        <div class="tv-multi-zone-grid">
+          <!-- Main Zone: Rotating 15s Spots -->
+          <div class="tv-main-spot-zone">
+            <div class="tv-top-status-bar">
+              <div class="tv-live-pill">
+                <span class="pulse-dot-green" style="width: 6px; height: 6px; background: #EF4444;"></span>
+                <span>AO VIVO</span>
+                <span style="color: #94A3B8;">•</span>
+                <span style="color: #CBD5E1;">CANAL COMERCIAL 01</span>
+              </div>
+              <div class="tv-spot-cycle-chip">
+                <span>SPOT 15s</span>
+                <span id="tvSpotCounter">1 / 5</span>
+              </div>
+            </div>
+
+            <!-- Slides Container -->
+            <div class="tv-spot-slides-box" id="tvSlidesWrapper">
+              <!-- Slide 1: Burger -->
+              <div class="tv-spot-slide active" data-spot="0"
+                style="--spot-accent: #FB923C; --spot-bg-img: url('assets/spots/spot-burger.webp');">
+                <div class="spot-content-body">
+                  <div class="spot-split-grid">
+                    <div>
+                      <span class="spot-badge-industry">GASTRONOMIA &amp; DELIVERY</span>
+                      <h2 class="spot-headline">SMASH BURGER <span class="accent">DUPLO</span></h2>
+                      <p class="spot-description">2x Blend Angus 160g no brioche tostado, queijo cheddar inglês derretido, bacon crocante e maionese artesanal da casa.</p>
+                      <div class="spot-tags-row">
+                        <span class="spot-tag-chip">Mais Vendido</span>
+                        <span class="spot-tag-chip">Fritas Inclusas</span>
+                        <span class="spot-tag-chip">Pronto em 12min</span>
+                      </div>
+                    </div>
+                    <div class="spot-frame-container">
+                      <img src="assets/spots/spot-burger.gif" alt="Smash Burger Artesanal" class="spot-frame-img" loading="eager" />
+                      <div class="spot-laser-sweep"></div>
+                    </div>
+                  </div>
+                  <div class="spot-footer-bar">
+                    <div class="spot-price-block">
+                      <span class="spot-price-label">Por apenas</span>
+                      <span class="spot-price-figure">R$ 32,90</span>
+                      <span class="spot-price-note">+ Fritas Rústicas Inclusas</span>
+                    </div>
+                    <div class="spot-qr-card-box">
+                      <div class="qr-code-svg">
+                        <svg viewBox="0 0 36 36" width="34" height="34">
+                          <rect width="36" height="36" fill="#FFF" rx="3"/>
+                          <rect x="3" y="3" width="9" height="9" fill="#000"/>
+                          <rect x="5" y="5" width="5" height="5" fill="#FFF"/>
+                          <rect x="6" y="6" width="3" height="3" fill="#000"/>
+                          <rect x="24" y="3" width="9" height="9" fill="#000"/>
+                          <rect x="26" y="5" width="5" height="5" fill="#FFF"/>
+                          <rect x="27" y="6" width="3" height="3" fill="#000"/>
+                          <rect x="3" y="24" width="9" height="9" fill="#000"/>
+                          <rect x="5" y="26" width="5" height="5" fill="#FFF"/>
+                          <rect x="6" y="27" width="3" height="3" fill="#000"/>
+                          <rect x="15" y="15" width="7" height="7" fill="#EA580C"/>
+                        </svg>
+                      </div>
+                      <div class="spot-qr-text">
+                        <strong>Peça pelo WhatsApp</strong>
+                        <span>Aponte a câmera</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Slide 2: Fitness -->
+              <div class="tv-spot-slide" data-spot="1"
+                style="--spot-accent: #34D399; --spot-bg-img: url('assets/spots/spot-fitness.webp');">
+                <div class="spot-content-body">
+                  <div class="spot-split-grid">
+                    <div>
+                      <span class="spot-badge-industry" style="color: #34D399;">FITNESS &amp; SAÚDE</span>
+                      <h2 class="spot-headline">PLANO VIP <span class="accent" style="color: #34D399;">50% OFF</span></h2>
+                      <p class="spot-description">Acesso total a musculação livre, natação semi-olímpica, spinning e treinos funcionais com professores especializados.</p>
+                      <div class="spot-tags-row">
+                        <span class="spot-tag-chip">Matrícula Grátis</span>
+                        <span class="spot-tag-chip">Piscina Aquecida</span>
+                        <span class="spot-tag-chip">7 Dias Free Pass</span>
+                      </div>
+                    </div>
+                    <div class="spot-frame-container">
+                      <img src="assets/spots/spot-fitness.gif" alt="Academia e Treino Fitness" class="spot-frame-img" loading="eager" />
+                      <div class="spot-laser-sweep"></div>
+                    </div>
+                  </div>
+                  <div class="spot-footer-bar">
+                    <div class="spot-price-block">
+                      <span class="spot-price-label">A partir de</span>
+                      <span class="spot-price-figure" style="color: #34D399;">R$ 89,90<small style="font-size: 11px; font-weight: 400; color: #94A3B8;">/mês</small></span>
+                      <span class="spot-price-note">Matrícula Grátis nesta semana</span>
+                    </div>
+                    <div class="spot-qr-card-box">
+                      <div class="qr-code-svg">
+                        <svg viewBox="0 0 36 36" width="34" height="34">
+                          <rect width="36" height="36" fill="#FFF" rx="3"/>
+                          <rect x="3" y="3" width="9" height="9" fill="#000"/>
+                          <rect x="5" y="5" width="5" height="5" fill="#FFF"/>
+                          <rect x="6" y="6" width="3" height="3" fill="#000"/>
+                          <rect x="24" y="3" width="9" height="9" fill="#000"/>
+                          <rect x="26" y="5" width="5" height="5" fill="#FFF"/>
+                          <rect x="27" y="6" width="3" height="3" fill="#000"/>
+                          <rect x="3" y="24" width="9" height="9" fill="#000"/>
+                          <rect x="5" y="26" width="5" height="5" fill="#FFF"/>
+                          <rect x="6" y="27" width="3" height="3" fill="#000"/>
+                          <rect x="15" y="15" width="7" height="7" fill="#10B981"/>
+                        </svg>
+                      </div>
+                      <div class="spot-qr-text">
+                        <strong>Ganhe 1 Free Pass</strong>
+                        <span>Aponte e agende</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Slide 3: Alta Moda & Varejo (Inspirado no Totem de Referência) -->
+              <div class="tv-spot-slide" data-spot="2"
+                style="--spot-accent: #FBBF24; --spot-bg-img: url('assets/spots/spot-reference-totem.jpg');">
+                <div class="spot-content-body">
+                  <div class="spot-split-grid">
+                    <div>
+                      <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
+                        <span class="spot-badge-industry" style="color: #FBBF24;">C &amp; B • MILANO</span>
+                        <div class="spot-new-badge">NEW</div>
+                      </div>
+                      <h2 class="spot-headline">AURELIA <span class="accent" style="color: #FBBF24;">TARGÉRINE</span></h2>
+                      <p class="spot-description">Leather Minibag em couro legítimo texturizado com fecho banhado a ouro. Nova coleção Summer Collection 2024.</p>
+                      <div class="spot-tags-row">
+                        <span class="spot-tag-chip">Edição Limitada</span>
+                        <span class="spot-tag-chip">Couro Genuíno</span>
+                        <span class="spot-tag-chip">Piso 2 • Loja 214</span>
+                      </div>
+                    </div>
+                    <div class="spot-frame-container" style="background: radial-gradient(circle at center, #231610 0%, #0A0604 100%);">
+                      <img src="assets/spots/spot-reference-totem.jpg" alt="Aurelia Targérine Minibag" class="spot-frame-img" style="object-fit: contain; padding: 4px;" loading="eager" />
+                      <div class="spot-laser-sweep" style="background: linear-gradient(90deg, transparent, #FBBF24, transparent);"></div>
+                    </div>
+                  </div>
+                  <div class="spot-footer-bar">
+                    <div class="spot-price-block">
+                      <span class="spot-price-label">Coleção Exclusiva</span>
+                      <span class="spot-price-figure" style="color: #FBBF24;">R$ 489,00<small style="font-size: 11px; font-weight: 400; color: #CBD5E1;"> ou 6x R$ 81,50</small></span>
+                      <span class="spot-price-note">Retirada imediata no Piso 2</span>
+                    </div>
+                    <div class="spot-qr-card-box">
+                      <div class="qr-code-svg">
+                        <svg viewBox="0 0 36 36" width="34" height="34">
+                          <rect width="36" height="36" fill="#FFF" rx="3"/>
+                          <rect x="3" y="3" width="9" height="9" fill="#000"/>
+                          <rect x="5" y="5" width="5" height="5" fill="#FFF"/>
+                          <rect x="6" y="6" width="3" height="3" fill="#000"/>
+                          <rect x="24" y="3" width="9" height="9" fill="#000"/>
+                          <rect x="26" y="5" width="5" height="5" fill="#FFF"/>
+                          <rect x="27" y="6" width="3" height="3" fill="#000"/>
+                          <rect x="3" y="24" width="9" height="9" fill="#000"/>
+                          <rect x="5" y="26" width="5" height="5" fill="#FFF"/>
+                          <rect x="6" y="27" width="3" height="3" fill="#000"/>
+                          <rect x="15" y="15" width="7" height="7" fill="#F59E0B"/>
+                        </svg>
+                      </div>
+                      <div class="spot-qr-text">
+                        <strong>Consulte pelo WhatsApp</strong>
+                        <span>Reserve sua unidade</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Slide 4: Dental -->
+              <div class="tv-spot-slide" data-spot="3"
+                style="--spot-accent: #38BDF8; --spot-bg-img: url('assets/spots/spot-dental.webp');">
+                <div class="spot-content-body">
+                  <div class="spot-split-grid">
+                    <div>
+                      <span class="spot-badge-industry" style="color: #38BDF8;">ESTÉTICA &amp; SAÚDE</span>
+                      <h2 class="spot-headline">ALINHADORES <span class="accent" style="color: #38BDF8;">INVISÍVEIS</span></h2>
+                      <p class="spot-description">Tecnologia com escaneamento intraoral 3D sem moldes. Sorriso reto com máxima discrição, rapidez e conforto.</p>
+                      <div class="spot-tags-row">
+                        <span class="spot-tag-chip">Scanner 3D</span>
+                        <span class="spot-tag-chip">Sem Braquetes</span>
+                        <span class="spot-tag-chip">Digital</span>
+                      </div>
+                    </div>
+                    <div class="spot-frame-container">
+                      <img src="assets/spots/spot-dental.gif" alt="Alinhadores Invisíveis" class="spot-frame-img" loading="eager" />
+                      <div class="spot-laser-sweep"></div>
+                    </div>
+                  </div>
+                  <div class="spot-footer-bar">
+                    <div class="spot-price-block">
+                      <span class="spot-price-label">Condição especial</span>
+                      <span class="spot-price-figure" style="color: #38BDF8;">12x S/ Juros</span>
+                      <span class="spot-price-note">Avaliação 3D sem custo</span>
+                    </div>
+                    <div class="spot-qr-card-box">
+                      <div class="qr-code-svg">
+                        <svg viewBox="0 0 36 36" width="34" height="34">
+                          <rect width="36" height="36" fill="#FFF" rx="3"/>
+                          <rect x="3" y="3" width="9" height="9" fill="#000"/>
+                          <rect x="5" y="5" width="5" height="5" fill="#FFF"/>
+                          <rect x="6" y="6" width="3" height="3" fill="#000"/>
+                          <rect x="24" y="3" width="9" height="9" fill="#000"/>
+                          <rect x="26" y="5" width="5" height="5" fill="#FFF"/>
+                          <rect x="27" y="6" width="3" height="3" fill="#000"/>
+                          <rect x="3" y="24" width="9" height="9" fill="#000"/>
+                          <rect x="5" y="26" width="5" height="5" fill="#FFF"/>
+                          <rect x="6" y="27" width="3" height="3" fill="#000"/>
+                          <rect x="15" y="15" width="7" height="7" fill="#06B6D4"/>
+                        </svg>
+                      </div>
+                      <div class="spot-qr-text">
+                        <strong>Agende Avaliação</strong>
+                        <span>Scanner 3D incluso</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Slide 5: DOOH Ad -->
+              <div class="tv-spot-slide" data-spot="4"
+                style="--spot-accent: #F97316; --spot-bg-img: url('assets/spots/spot-anuncie.webp');">
+                <div class="spot-content-body">
+                  <div class="spot-split-grid">
+                    <div>
+                      <span class="spot-badge-industry">REDE ARCO INDOOR • AUDIÊNCIA GARANTIDA</span>
+                      <h2 class="spot-headline">SUA EMPRESA <span class="accent">NESTA TELA</span></h2>
+                      <p class="spot-description">Impacte mais de <strong>12.000 clientes qualificados</strong> por mês no momento de compra. Exibição rotativa a cada 2 minutos!</p>
+                      <div class="spot-tags-row">
+                        <span class="spot-tag-chip">100% Atenção</span>
+                        <span class="spot-tag-chip">Ponto Estratégico</span>
+                        <span class="spot-tag-chip">+82% Recordação</span>
+                      </div>
+                    </div>
+                    <div class="spot-frame-container">
+                      <img src="assets/spots/spot-anuncie.gif" alt="Anuncie Aqui na TV" class="spot-frame-img" loading="eager" />
+                      <div class="spot-laser-sweep"></div>
+                    </div>
+                  </div>
+                  <div class="spot-footer-bar">
+                    <div class="spot-price-block">
+                      <span class="spot-price-label">Cota Comercial</span>
+                      <span class="spot-price-figure">R$ 100,00<small style="font-size: 11px; font-weight: 400; color: #94A3B8;">/mês</small></span>
+                      <span class="spot-price-note">Spot 15s • Sem Fidelidade</span>
+                    </div>
+                    <div class="spot-qr-card-box">
+                      <div class="qr-code-svg">
+                        <svg viewBox="0 0 36 36" width="34" height="34">
+                          <rect width="36" height="36" fill="#FFF" rx="3"/>
+                          <rect x="3" y="3" width="9" height="9" fill="#000"/>
+                          <rect x="5" y="5" width="5" height="5" fill="#FFF"/>
+                          <rect x="6" y="6" width="3" height="3" fill="#000"/>
+                          <rect x="24" y="3" width="9" height="9" fill="#000"/>
+                          <rect x="26" y="5" width="5" height="5" fill="#FFF"/>
+                          <rect x="27" y="6" width="3" height="3" fill="#000"/>
+                          <rect x="3" y="24" width="9" height="9" fill="#000"/>
+                          <rect x="5" y="26" width="5" height="5" fill="#FFF"/>
+                          <rect x="6" y="27" width="3" height="3" fill="#000"/>
+                          <rect x="15" y="15" width="7" height="7" fill="#EA580C"/>
+                        </svg>
+                      </div>
+                      <div class="spot-qr-text">
+                        <strong>Reserve Sua Cota</strong>
+                        <span>Ativação Imediata</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- TV Progress and Dots -->
+            <div class="tv-controls-bottom">
+              <div class="tv-progress-rail">
+                <div class="tv-progress-fill" id="tvSpotProgressBar"></div>
+              </div>
+              <div class="tv-dots-group" id="tvSpotDots">
+                <button class="tv-dot-btn active" data-index="0" title="Spot 1"></button>
+                <button class="tv-dot-btn" data-index="1" title="Spot 2"></button>
+                <button class="tv-dot-btn" data-index="2" title="Spot 3"></button>
+                <button class="tv-dot-btn" data-index="3" title="Spot 4"></button>
+                <button class="tv-dot-btn" data-index="4" title="Spot 5"></button>
+              </div>
+            </div>
+          </div>
+
+          <!-- TV Sidebar (Widgets) -->
+          <div class="tv-sidebar-zone">
+            <!-- Weather Widget -->
+            <div class="tv-widget-card">
+              <div class="tv-widget-header">
+                <span class="tv-widget-title">CLIMA &amp; TEMPO</span>
+                <span id="tvWeatherIcon">⛅</span>
+              </div>
+              <div class="weather-city-name" id="tvWeatherCity">Blumenau, SC</div>
+              <div style="display: flex; align-items: baseline; gap: 6px; margin: 2px 0;">
+                <span class="weather-temp-num" id="tvWeatherTemp">27°C</span>
+                <span style="font-size: 11px; color: #94A3B8;" id="tvWeatherDesc">Ensolarado</span>
+              </div>
+              <div style="font-size: 11px; color: #94A3B8;" id="tvWeatherDetails">
+                Máx 29°C • Mín 19°C • 💧 62%
+              </div>
+            </div>
+
+            <!-- NTP Live Clock -->
+            <div class="tv-widget-card">
+              <div class="tv-widget-header">
+                <span class="tv-widget-title">HORÁRIO OFICIAL</span>
+                <span style="font-size: 11px; font-weight: 800; color: var(--emerald);">● NTP BR</span>
+              </div>
+              <div class="clock-display-text" id="liveClock">18:00:00</div>
+              <div class="clock-date-text" id="liveDate">Sexta-feira, 20 de Novembro</div>
+            </div>
+
+            <!-- Rotating Dynamic Quotes/Stats with Blur Crossfade -->
+            <div class="tv-widget-card">
+              <div class="tv-widget-header">
+                <span class="tv-widget-title" id="tvDynamicTag">COTAÇÕES</span>
+                <span style="font-size: 11px; font-weight: 700; color: #94A3B8;" id="tvDynamicCounter">1/3</span>
+              </div>
+              <div class="blur-crossfade-content" id="tvDynamicContent">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
+                  <span style="color: #94A3B8; font-size: 12px;">Dólar:</span>
+                  <strong style="color: #10B981; font-size: 12px;">R$ 5,74 ▲</strong>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                  <span style="color: #94A3B8; font-size: 12px;">Euro:</span>
+                  <strong style="color: #EF4444; font-size: 12px;">R$ 6,08 ▼</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom News Ticker -->
+          <div class="tv-ticker-bar">
+            <div class="ticker-lead-badge">PLANTÃO</div>
+            <div style="overflow: hidden; flex: 1;">
+              <div class="ticker-scroll-track">
+                <span><strong>ARCO INDOOR:</strong> Nova atualização traz operação 100% offline e agendamento instantâneo via nuvem.</span>
+                <span><strong>ECONOMIA:</strong> Mercado DOOH cresce 24% no Brasil puxado por telas em pontos comerciais.</span>
+                <span><strong>TECNOLOGIA:</strong> Sincronização inteligente reduz consumo de banda em até 85%.</span>
+                <span><strong>ARCO INDOOR:</strong> Nova atualização traz operação 100% offline e agendamento instantâneo via nuvem.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TV Chin Hardware Bar (Commercial Screen Bezel Signature) -->
+        <div class="tv-chin-bar">
+          <div class="tv-chin-sensor">
+            <span class="tv-chin-led"></span>
+            <span style="font-size: 11px; color: #10B981; font-weight: 700; letter-spacing: 0.5px;">60 FPS LIVE</span>
+          </div>
+          <div class="tv-chin-brand">ARCO COMMERCIAL DISPLAY 4K</div>
+          <div style="font-size: 11px; color: rgba(255,255,255,0.45); font-family: var(--font-mono);">SYNC OK</div>
+        </div>
+      </div>
+
+      <!-- Floating Frosted-Glass Metric Card (Inspired by User Reference Image) -->
+      <div class="tv-floating-metric-card">
+        <div class="tv-metric-number">80%</div>
+        <div class="tv-metric-texts">
+          <div class="tv-metric-label">Taxa de Lembrança (Brand Recall)</div>
+          <div class="tv-metric-sub">Impacto comprovado de anúncios no ponto de venda</div>
+        </div>
+        <div class="tv-metric-avatar-box" title="Métricas Auditadas">
+          <span style="font-size: 18px;">🛍️</span>
+        </div>
+      </div>
+
+      <!-- Hardware Chassis Bottom Signature -->
+      <div class="tv-hardware-signature">
+        <div class="hardware-led-status">
+          <span class="hardware-led-dot"></span>
+          <span>ARCO VISION PRO // ULTRA-LOW LATENCY DISPLAY ENGINE</span>
+        </div>
+        <div class="hardware-certified-tag">CERTIFIED DOOH PLAYER</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       SOCIAL PROOF STRIP
+       ======================================================================== -->
+  <section class="proof-banner">
+    <div class="proof-grid-4">
+      <div class="proof-card-item reveal-on-scroll stagger-1">
+        <div class="proof-value mono-number">+12.000<span>/mês</span></div>
+        <div class="proof-label">Pessoas impactadas por ponto comercial</div>
+      </div>
+      <div class="proof-card-item reveal-on-scroll stagger-2">
+        <div class="proof-value mono-number">99.9<span>%</span></div>
+        <div class="proof-label">Disponibilidade com arquitetura offline-first</div>
+      </div>
+      <div class="proof-card-item reveal-on-scroll stagger-3">
+        <div class="proof-value mono-number">+82<span>%</span></div>
+        <div class="proof-label">Mais retenção de mensagem do que papel</div>
+      </div>
+      <div class="proof-card-item reveal-on-scroll stagger-4">
+        <div class="proof-value mono-number">&lt; 2<span> min</span></div>
+        <div class="proof-label">Tempo para parear qualquer televisor</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       ORQUESTRADOR DE TELAS: LIVING TV SWARM (AGENTFLOW / AWWWARDS INSPIRATION)
+       ======================================================================== -->
+  <section class="tv-swarm-section reveal-on-scroll" id="orquestrador">
+    <div class="tv-swarm-container is-organized" id="tvSwarmContainer">
+      <div class="tv-swarm-header">
+        <h2 class="section-headline" style="margin-bottom: 12px;">Sua Rede de Telas Sincronizada em Tempo Real</h2>
+        <p style="color: var(--text-muted); font-size: 16px; line-height: 1.6;">
+          Gerencie dezenas ou centenas de TVs simultâneas. Alterne entre visualização em nuvem e organização estruturada por setor com 1 clique:
+        </p>
+      </div>
+
+      <!-- Stage Canvas for Mini TVs -->
+      <div class="tv-swarm-stage-canvas" id="tvSwarmCanvas">
+        <!-- 3 Columns Header when Organized -->
+        <div class="tv-swarm-cols-header">
+          <div class="tv-col-meta">
+            <div class="tv-col-count"><span>32</span> Telas</div>
+            <div class="tv-col-label">Cardápios &amp; Bares</div>
+          </div>
+          <div class="tv-col-meta">
+            <div class="tv-col-count"><span>71</span> Telas</div>
+            <div class="tv-col-label">Varejo &amp; Supermercados</div>
+          </div>
+          <div class="tv-col-meta">
+            <div class="tv-col-count"><span>21</span> Telas</div>
+            <div class="tv-col-label">Academias &amp; Clínicas</div>
+          </div>
+        </div>
+
+        <!-- Mini TVs injected via JavaScript -->
+      </div>
+
+      <!-- Bottom Control Bar (Image 9 style) -->
+      <div class="tv-swarm-bar">
+        <div class="tv-swarm-bar-left">
+          <div class="tv-swarm-hub-icon">
+            <img src="assets/logo.png" alt="Arco Indoor Hub" width="20" height="20" style="object-fit: contain;">
+          </div>
+          <div class="tv-swarm-bar-text">
+            <strong>Rede Arco em Tempo Real</strong>
+            <span id="tvSwarmStatusNote">124 telas conectadas, organizadas e transmitindo em sincronia</span>
+          </div>
+        </div>
+
+        <button class="tv-scatter-btn" id="btnToggleSwarm">
+          <span id="btnSwarmIcon">🎲</span>
+          <span id="btnSwarmText">Embaralhar Telas</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       AWWWARDS BENTO GRID ARCHITECTURE (O Produto)
+       ======================================================================== -->
+  <section class="bento-section" id="recursos">
+    <div class="section-title-wrap reveal-on-scroll">
+      <h2 class="section-headline">Construído para funcionar onde a internet falha</h2>
+      <p style="color: var(--text-muted); font-size: 17px; line-height: 1.6;">
+        Tudo o que uma rede de telas corporativa precisa: estabilidade militar de reprodução, controle centralizado em nuvem e divisão de telas em zonas sem ferramentas pesadas.
+      </p>
+    </div>
+
+    <div class="bento-grid">
+      <!-- Bento 1: Multi-Zonas (Large) -->
+      <div class="bento-card bento-card-full reveal-on-scroll">
+        <div class="bento-header">
+          <svg class="bento-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <rect x="2" y="3" width="20" height="14" rx="2"/>
+            <line x1="8" y1="21" x2="16" y2="21"/>
+            <line x1="12" y1="17" x2="12" y2="21"/>
+          </svg>
+          <h3>Multi-Zonas Dinâmico em Tempo Real</h3>
+        </div>
+        <p>Divida sua tela em áreas independentes para vídeos, widgets de clima, cotações de moedas e barra de notícias ao vivo. Alterne layouts horizontais ou verticais para totens com 1 clique.</p>
+
+        <div style="background: #02050D; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 18px; display: grid; grid-template-columns: 2.2fr 1fr; gap: 14px;">
+          <div style="background: rgba(249, 115, 22, 0.08); border: 1px dashed var(--primary); border-radius: 6px; padding: 24px; text-align: center; color: var(--primary); font-weight: 700; font-size: 14px;">
+            Zona A: Vídeos de Spots Comerciais (15s Loop)
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 8px;">
+            <div style="background: rgba(56, 189, 248, 0.08); border: 1px dashed var(--cyan); border-radius: 6px; padding: 12px; text-align: center; color: var(--cyan); font-size: 12px; font-weight: 700;">
+              Zona B: Clima &amp; Cotações
+            </div>
+            <div style="background: rgba(16, 185, 129, 0.08); border: 1px dashed var(--emerald); border-radius: 6px; padding: 12px; text-align: center; color: var(--emerald); font-size: 12px; font-weight: 700;">
+              Zona C: Relógio Oficial NTP
+            </div>
+          </div>
+          <div style="grid-column: 1 / -1; background: rgba(255, 255, 255, 0.05); border: 1px dashed rgba(255,255,255,0.2); border-radius: 6px; padding: 8px 14px; color: #E2E8F0; font-size: 12px;">
+            Zona D (Rodapé): News Ticker em Marquee Contínuo
+          </div>
+        </div>
+
+        <!-- Cloud Distribution Pipeline (Images 7 & 8) -->
+        <div class="tv-pipeline-stage">
+          <div class="tv-pipeline-incoming">
+            <div class="pipeline-raw-card">
+              <span>📹 Spot Comercial 15s</span>
+              <span style="color: var(--primary); font-weight: 800;">4K MP4</span>
+            </div>
+            <div class="pipeline-raw-card">
+              <span>🍔 Cardápio Digital</span>
+              <span style="color: var(--cyan); font-weight: 800;">HTML Dinâmico</span>
+            </div>
+            <div class="pipeline-raw-card">
+              <span>⛅ Clima &amp; Cotações</span>
+              <span style="color: var(--emerald); font-weight: 800;">Widgets Web</span>
+            </div>
+          </div>
+
+          <div class="arco-hub-processor" title="Motor em Nuvem Arco">
+            <img src="assets/logo.png" alt="Arco Hub Central">
+            <span style="font-size: 11px; font-weight: 800; color: #FFFFFF; margin-top: 4px; letter-spacing: 0.04em;">ARCO HUB</span>
+          </div>
+
+          <div class="tv-pipeline-outgoing">
+            <div class="pipeline-channel-row">
+              <span>🍔 Canal Gastronomia</span>
+              <div class="pipeline-tvs-pack">
+                <div class="pipeline-mini-display"></div>
+                <div class="pipeline-mini-display"></div>
+                <div class="pipeline-mini-display"></div>
+              </div>
+            </div>
+            <div class="pipeline-channel-row">
+              <span>🛒 Canal Varejo &amp; PDV</span>
+              <div class="pipeline-tvs-pack">
+                <div class="pipeline-mini-display"></div>
+                <div class="pipeline-mini-display"></div>
+                <div class="pipeline-mini-display"></div>
+              </div>
+            </div>
+            <div class="pipeline-channel-row">
+              <span>🏋️ Canal Fitness &amp; WOD</span>
+              <div class="pipeline-tvs-pack">
+                <div class="pipeline-mini-display"></div>
+                <div class="pipeline-mini-display"></div>
+              </div>
+            </div>
+            <div class="pipeline-channel-row">
+              <span>🩺 Canal Clínicas &amp; Senhas</span>
+              <div class="pipeline-tvs-pack">
+                <div class="pipeline-mini-display"></div>
+                <div class="pipeline-mini-display"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bento 2: Interactive Offline Resilience Demo -->
+      <div class="bento-card reveal-on-scroll stagger-1">
+        <div class="bento-header">
+          <svg class="bento-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M18.36 6.64a9 9 0 1 1-12.73 0"/>
+            <line x1="12" y1="2" x2="12" y2="12"/>
+          </svg>
+          <h3>100% Offline-First Real</h3>
+        </div>
+        <p>A tela nunca fica preta ou travando em "Carregando...". Todo conteúdo é armazenado no armazenamento local do aparelho. Faça o teste interativo abaixo:</p>
+
+        <!-- Interactive Demo Simulator (Emil Kowalski: Show, Don't Tell) -->
+        <div class="offline-interactive-box">
+          <div class="offline-sim-header">
+            <div class="offline-status-indicator" id="simStatusIndicator">
+              <span class="pulse-dot-green"></span>
+              <span id="simStatusText">WI-FI: ONLINE • SYNC ATIVO</span>
+            </div>
+            <button class="sim-toggle-btn" id="simToggleBtn">Simular Queda de Internet</button>
+          </div>
+          <div class="offline-log-text" id="simLogText">
+            [Cache Engine] Todos os 5 spots e fontes estão em cache SSD local. Player operando sem interrupção de frames.
+          </div>
+        </div>
+      </div>
+
+      <!-- Bento 3: Grades & Agendamento -->
+      <div class="bento-card reveal-on-scroll stagger-2">
+        <div class="bento-header">
+          <svg class="bento-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="12" cy="12" r="10"/>
+            <polyline points="12 6 12 12 16 14"/>
+          </svg>
+          <h3>Grades por Horário &amp; Turnos</h3>
+        </div>
+        <p>Alterne o conteúdo por horário ou dia da semana. Programe cardápios de almoço e jantar que entram e saem no segundo exato sem precisar mexer no aparelho.</p>
+
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.03); border: 1px solid var(--border-subtle); padding: 8px 12px; border-radius: 6px; font-size: 13px;">
+            <span>🌅 07:00 - 11:30</span>
+            <strong style="color: var(--amber);">Cardápio de Café da Manhã</strong>
+          </div>
+          <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.03); border: 1px solid var(--border-subtle); padding: 8px 12px; border-radius: 6px; font-size: 13px;">
+            <span>☀️ 11:30 - 15:00</span>
+            <strong style="color: var(--primary);">Pratos Executivos de Almoço</strong>
+          </div>
+          <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.03); border: 1px solid var(--border-subtle); padding: 8px 12px; border-radius: 6px; font-size: 13px;">
+            <span>🌙 18:00 - 23:00</span>
+            <strong style="color: var(--cyan);">Happy Hour, Chopp &amp; Porções</strong>
+          </div>
+        </div>
+
+        <!-- 24H Radial TV Clock (Image 6) -->
+        <div class="tv-radial-clock-container" id="radialTvClockBox">
+          <div class="tv-radial-dial" id="radialTvDial">
+            <div class="tv-radial-center">
+              <div class="tv-radial-24h">24h</div>
+              <div class="tv-radial-sub">TRANSMISSÃO</div>
+            </div>
+            <!-- 24 Mini TVs injected via JavaScript in circular formation -->
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+
+  <!-- ========================================================================
+       SEGMENTOS: INTERACTIVE SHOWCASE (EMIL KOWALSKI CRAFT & MOTION)
+       ======================================================================== -->
+  <section class="segments-section" id="segmentos">
+    <div class="seg-header-wrap reveal-on-scroll">
+      <h2 class="section-headline">Projetado sob medida para o seu segmento</h2>
+      <p style="color: var(--text-muted); font-size: 17px; line-height: 1.6;">
+        Veja em tempo real como o Arco Indoor automatiza telas e alavanca resultados nos 4 principais segmentos comerciais:
+      </p>
+    </div>
+
+    <!-- Emil Kowalski Sliding Pill Tabs -->
+    <div class="seg-tabs-outer reveal-on-scroll">
+      <div class="seg-tabs-track" id="segTabsTrack">
+        <div class="seg-glider" id="segGlider"></div>
+        <button class="seg-nav-tab active" data-segment="bares" id="segTab-bares">
+          <span>🍔</span> Bares e Restaurantes
+        </button>
+        <button class="seg-nav-tab" data-segment="academias" id="segTab-academias">
+          <span>🏋️</span> Academias e CrossFit
+        </button>
+        <button class="seg-nav-tab" data-segment="clinicas" id="segTab-clinicas">
+          <span>🩺</span> Clínicas e Saúde
+        </button>
+        <button class="seg-nav-tab" data-segment="varejo" id="segTab-varejo">
+          <span>🛒</span> Varejo e Mercados
+        </button>
+      </div>
+    </div>
+
+    <!-- 2-Column Interactive Stage -->
+    <div class="seg-showcase-stage reveal-on-scroll" id="segShowcaseStage">
+      <!-- Left Column: Commercial Value & Mechanics -->
+      <div class="seg-info-panel" id="segInfoPanel">
+        <div>
+          <h3 class="seg-headline" id="segHeadline">Menu Boards Digitais &amp; Cardápios Dinâmicos</h3>
+          <p class="seg-summary" id="segSummary">
+            Atualize preços instantaneamente, retire itens esgotados sem reimpressão de papel e promova combos de alta margem no momento exato do pedido no balcão e mesas.
+          </p>
+
+          <div class="seg-benefits-list" id="segBenefitsList">
+            <div class="seg-benefit-item">
+              <span class="seg-benefit-icon">✓</span>
+              <span id="segBenefit1"><strong>Atualização instantânea via celular:</strong> mude preços e estoque em menos de 3 segundos sem reiniciar a TV.</span>
+            </div>
+            <div class="seg-benefit-item">
+              <span class="seg-benefit-icon">✓</span>
+              <span id="segBenefit2"><strong>Programação automática de Happy Hour:</strong> troque o cardápio no segundo exato das 18h de forma 100% autônoma.</span>
+            </div>
+            <div class="seg-benefit-item">
+              <span class="seg-benefit-icon">✓</span>
+              <span id="segBenefit3"><strong>QR Code dinâmico na tela:</strong> direcione clientes direto para pedidos no WhatsApp ou cardápio online na mesa.</span>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="seg-metric-box">
+            <div class="seg-metric-num" id="segMetricVal">+32%</div>
+            <div class="seg-metric-label" id="segMetricLabel">Aumento médio comprovado nas vendas de combos em destaque na tela</div>
+          </div>
+
+          <a href="https://wa.me/5547997026699?text=Ol%C3%A1!%20Gostaria%20de%20ver%20uma%20demonstra%C3%A7%C3%A3o%20do%20Arco%20Indoor%20para%20Bares%20e%20Restaurantes"
+            target="_blank" class="seg-action-btn" id="segCtaBtn">
+            <span id="segCtaText">Testar Telas para Bares e Restaurantes</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+          </a>
+        </div>
+      </div>
+
+      <!-- Right Column: Living Screen Simulator Chassis -->
+      <div class="seg-display-chassis" id="segDisplayChassis" style="--seg-ambient-glow: rgba(249, 115, 22, 0.18);">
+        <!-- TV Top Chrome Bar -->
+        <div class="seg-tv-chrome">
+          <div class="seg-tv-status-left">
+            <span class="seg-pulse-dot"></span>
+            <span style="color: #FFFFFF;">ARCO PLAYER 4K</span>
+            <span style="opacity: 0.5;">|</span>
+            <span style="color: #38BDF8;" id="segTvStatusTag">CANAL: MENU BOARD DIGITAL</span>
+          </div>
+          <div class="seg-tv-status-right">
+            <span id="segTvClock" class="mono-number" style="color: #CBD5E1; font-weight: 700;">19:42:10</span>
+            <span style="opacity: 0.5;">•</span>
+            <span style="color: #FBBF24;">⛅ 27°C</span>
+          </div>
+        </div>
+
+        <!-- TV Viewport (Blur-crossfade target) -->
+        <div class="seg-screen-viewport" id="segScreenViewport">
+          <!-- Injected via JavaScript -->
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       HARDWARE COMPATIBILITY DECK
+       ======================================================================== -->
+  <section class="hardware-section-wrap" id="hardware">
+    <div style="max-width: 1120px; margin: 0 auto; text-align: center; margin-bottom: 56px;" class="reveal-on-scroll">
+      <h2 class="section-headline">Aproveite qualquer display que você já possui</h2>
+      <p style="color: var(--text-muted); font-size: 16px; max-width: 680px; margin: 0 auto;">
+        Sem necessidade de comprar aparelhos proprietários caros. O player leve do Arco Indoor opera em dispositivos padrão do mercado brasileiro.
+      </p>
+    </div>
+
+    <div class="hardware-grid-4">
+      <div class="hardware-pill-card reveal-on-scroll stagger-1">
+        <div class="hw-icon-wrap">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+        </div>
+        <h3>Android TV &amp; TV Box</h3>
+        <p>Aquários, Mi Box, Fire TV Stick e TV Boxes convencionais com Android 7.0+.</p>
+      </div>
+
+      <div class="hardware-pill-card reveal-on-scroll stagger-2">
+        <div class="hw-icon-wrap">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>
+        </div>
+        <h3>Samsung &amp; LG Smart TV</h3>
+        <p>App nativo com suporte direto a sistemas Samsung Tizen e LG webOS sem periféricos.</p>
+      </div>
+
+      <div class="hardware-pill-card reveal-on-scroll stagger-3">
+        <div class="hw-icon-wrap">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        </div>
+        <h3>Mini PCs &amp; Windows</h3>
+        <p>Monitores industriais, computadores ultracompactos com Windows 10/11 ou Linux.</p>
+      </div>
+
+      <div class="hardware-pill-card reveal-on-scroll stagger-4">
+        <div class="hw-icon-wrap">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+        </div>
+        <h3>Painéis de LED &amp; Pi</h3>
+        <p>Terminais Raspberry Pi 4/5 e placas receptoras para grandes painéis de LED DOOH.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       PRICING TIERS (Apple-style Segmented Control)
+       ======================================================================== -->
+  <section class="pricing-section-wrap" id="precos">
+    <div class="section-title-wrap reveal-on-scroll">
+      <h2 class="section-headline">Comece com uma tela e expanda sua rede</h2>
+      <p style="color: var(--text-muted); font-size: 16px;">
+        Sem taxa de adesão, sem taxas surpresa e sem contratos de fidelidade forçada.
+      </p>
+    </div>
+
+    <!-- Segmented Control (Physical Slider Pill) -->
+    <div class="segmented-control-container reveal-on-scroll">
+      <div class="segmented-control-track">
+        <div class="segmented-slider-thumb" id="segmentedIndicator"></div>
+        <button class="segmented-tab-btn active" id="cycleMonthly">Faturamento Mensal</button>
+        <button class="segmented-tab-btn" id="cycleAnnual">Faturamento Anual (Economize até 17%)</button>
+      </div>
+    </div>
+
+    <!-- Dynamic Pricing Grid -->
+    <div class="pricing-tiers-grid" id="pricingGrid">
+      <!-- Injetado dinamicamente via JS integrado com o banco de dados -->
+    </div>
+
+    <div id="pricingTail"></div>
+  </section>
+
+  <!-- ========================================================================
+       PERGUNTAS FREQUENTES (FAQ)
+       ======================================================================== -->
+  <section class="faq-section-wrap" id="faq">
+    <div class="section-title-wrap reveal-on-scroll">
+      <h2 class="section-headline">Perguntas Frequentes</h2>
+      <p style="color: var(--text-muted); font-size: 16px;">
+        Tudo o que você precisa saber antes de colocar suas telas no ar.
+      </p>
+    </div>
+
+    <div class="faq-items-list">
+      <div class="faq-accordion-box reveal-on-scroll">
+        <button class="faq-trigger-btn">
+          <span>Se a internet do meu comércio cair, a tela vai parar de funcionar?</span>
+          <span class="faq-rotator-icon">+</span>
+        </button>
+        <div class="faq-grid-expander">
+          <div class="faq-overflow-shield">
+            <div class="faq-body-text">
+              Não! O Arco Indoor foi desenvolvido com arquitetura 100% Offline-First. Todos os vídeos, imagens e fontes são baixados na memória do aparelho. Se o Wi-Fi oscilar ou cair por horas, a grade de programação continua rodando normalmente sem interrupção de tela preta.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="faq-accordion-box reveal-on-scroll">
+        <button class="faq-trigger-btn">
+          <span>Qual equipamento eu preciso ter para transformar minha TV em mídia indoor?</span>
+          <span class="faq-rotator-icon">+</span>
+        </button>
+        <div class="faq-grid-expander">
+          <div class="faq-overflow-shield">
+            <div class="faq-body-text">
+              Basta uma TV com entrada HDMI e qualquer TV Box Android simples (como Mi Box, Aquário, Fire TV ou TV Box padrão), ou uma Smart TV Samsung (Tizen) / LG (webOS). O aplicativo do Arco Indoor é instalado em menos de 2 minutos.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="faq-accordion-box reveal-on-scroll">
+        <button class="faq-trigger-btn">
+          <span>Como eu atualizo o conteúdo das telas? Preciso ir até o local?</span>
+          <span class="faq-rotator-icon">+</span>
+        </button>
+        <div class="faq-grid-expander">
+          <div class="faq-overflow-shield">
+            <div class="faq-body-text">
+              Você faz tudo pelo painel web do Arco Indoor no seu celular ou computador. Basta subir os vídeos ou imagens, montar a playlist e clicar em publicar. Todas as telas conectadas à nuvem atualizam automaticamente em segundos.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="faq-accordion-box reveal-on-scroll">
+        <button class="faq-trigger-btn">
+          <span>Como posso vender cotas de anúncios na minha tela para outros comércios?</span>
+          <span class="faq-rotator-icon">+</span>
+        </button>
+        <div class="faq-grid-expander">
+          <div class="faq-overflow-shield">
+            <div class="faq-body-text">
+              Nossa plataforma já vem configurada para o formato padrão do mercado (spots rotativos de 15 segundos em loop de 2 a 3 minutos). Você pode vender, por exemplo, 10 cotas para negócios não concorrentes da sua vizinhança a R$ 100/mês cada, gerando R$ 1.000 mensais de receita recorrente.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="faq-accordion-box reveal-on-scroll">
+        <button class="faq-trigger-btn">
+          <span>Vocês oferecem suporte caso eu tenha dificuldades para instalar?</span>
+          <span class="faq-rotator-icon">+</span>
+        </button>
+        <div class="faq-grid-expander">
+          <div class="faq-overflow-shield">
+            <div class="faq-body-text">
+              Sim! Nossa equipe oferece suporte técnico humanizado direto pelo WhatsApp para ajudar na configuração inicial do seu aparelho, pareamento da tela e criação das primeiras playlists.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       CONVERSION CTA BANNER
+       ======================================================================== -->
+  <section class="cta-banner-final">
+    <div style="max-width: 800px; margin: 0 auto; position: relative; z-index: 2;">
+      <h2 style="font-size: clamp(32px, 4.2vw, 52px); font-weight: 900; letter-spacing: -0.04em; color: #FFFFFF; line-height: 1.1; margin-bottom: 20px;">
+        Pronto para transformar suas telas em um canal lucrativo?
+      </h2>
+      <p style="color: var(--text-muted); font-size: 18px; line-height: 1.6; margin-bottom: 38px;">
+        Crie sua conta agora mesmo e teste gratuitamente o Arco Indoor no seu computador ou televisor comercial.
+      </p>
+      <div style="display: flex; justify-content: center; gap: 16px; flex-wrap: wrap;">
+        <a href="/app" class="btn btn-glow-primary btn-hero">
+          Criar Conta e Começar Grátis
+        </a>
+        <a href="https://wa.me/5547997026699?text=Ol%C3%A1!%20Gostaria%20de%20tirar%20d%C3%BAvidas%20sobre%20o%20Arco%20Indoor"
+          target="_blank" class="btn btn-whatsapp-pill btn-hero">
+          Falar com Consultor no WhatsApp
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       FOOTER
+       ======================================================================== -->
+  <footer class="footer-dark-strip">
+    <div class="footer-content-grid">
+      <div class="footer-about">
+        <div class="brand-title" style="font-size: 20px;">
+          ARCO <span>INDOOR</span>
+        </div>
+        <p>
+          Plataforma líder em digital signage e mídia indoor inteligente. Estabilidade, automação e alto impacto visual para transformar qualquer tela em receita e vendas.
+        </p>
+      </div>
+
+      <div class="footer-nav-col">
+        <h5>Plataforma</h5>
+        <ul>
+          <li><a href="#simulador">Simulador Interativo</a></li>
+          <li><a href="#recursos">Multi-Zonas</a></li>
+          <li><a href="#recursos">Operação Offline</a></li>
+          <li><a href="#hardware">Dispositivos Compatíveis</a></li>
+        </ul>
+      </div>
+
+      <div class="footer-nav-col">
+        <h5>Segmentos</h5>
+        <ul>
+          <li><a href="#segmentos">Bares e Restaurantes</a></li>
+          <li><a href="#segmentos">Academias e CrossFit</a></li>
+          <li><a href="#segmentos">Clínicas e Saúde</a></li>
+          <li><a href="#segmentos">Varejo e Mercados</a></li>
+        </ul>
+      </div>
+
+      <div class="footer-nav-col">
+        <h5>Contato</h5>
+        <ul>
+          <li><a href="https://wa.me/5547997026699" target="_blank">WhatsApp Comercial</a></li>
+          <li><a href="mailto:contato@arcosistemas.com.br">contato@arcosistemas.com.br</a></li>
+          <li><a href="/app#/login">Área do Cliente (CMS)</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="footer-legal-bar">
+      <div>&copy; 2026 Arco Sistemas e Mídia Indoor. Todos os direitos reservados.</div>
+      <div>Florianópolis / Blumenau - Santa Catarina, Brasil</div>
+    </div>
+  </footer>
+
+  <!-- ========================================================================
+       JAVASCRIPT: CONTROLLER, SIMULADORES E MOTIONS
+       ======================================================================== -->
+  <script>
+    // 1. Mobile Menu Drawer
+    function toggleMobileMenu() {
+      const drawer = document.getElementById('mobileDrawer');
+      if (drawer) drawer.classList.toggle('open');
+    }
+    document.getElementById('mobileMenuBtn')?.addEventListener('click', toggleMobileMenu);
+
+    // 2. FAQ Fluid Accordion (CSS Grid)
+    document.querySelectorAll('.faq-trigger-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const item = btn.closest('.faq-accordion-box');
+        const wasOpen = item.classList.contains('open');
+        document.querySelectorAll('.faq-accordion-box').forEach(i => i.classList.remove('open'));
+        if (!wasOpen) item.classList.add('open');
+      });
+    });
+
+    // 3. TV Player Simulator Controller & Interactive Channels
+    (function () {
+      function updateClockAndDate() {
+        const clockEl = document.getElementById('liveClock');
+        const dateEl = document.getElementById('liveDate');
+        const now = new Date();
+
+        if (clockEl) {
+          clockEl.textContent = now.toLocaleTimeString('pt-BR');
+        }
+        if (dateEl) {
+          const options = { weekday: 'long', day: 'numeric', month: 'long' };
+          const formattedDate = now.toLocaleDateString('pt-BR', options);
+          dateEl.textContent = formattedDate.charAt(0).toUpperCase() + formattedDate.slice(1);
+        }
+      }
+      setInterval(updateClockAndDate, 1000);
+      updateClockAndDate();
+
+      const slides = document.querySelectorAll('.tv-spot-slide');
+      const dots = document.querySelectorAll('.tv-dot-btn');
+      const channelBtns = document.querySelectorAll('.channel-pill-btn');
+      const counterEl = document.getElementById('tvSpotCounter');
+      const progressBar = document.getElementById('tvSpotProgressBar');
+      const SPOT_DURATION = 5500;
+      let currentSpot = 0;
+      let spotTimer = null;
+      let progressStart = Date.now();
+      let animFrame = null;
+
+      function updateProgressBar() {
+        const elapsed = Date.now() - progressStart;
+        const progress = Math.min(100, (elapsed / SPOT_DURATION) * 100);
+        if (progressBar) progressBar.style.width = progress + '%';
+        if (progress < 100) animFrame = requestAnimationFrame(updateProgressBar);
+      }
+
+      function showSpot(index) {
+        if (!slides.length) return;
+        currentSpot = (index + slides.length) % slides.length;
+
+        slides.forEach((s, i) => s.classList.toggle('active', i === currentSpot));
+        dots.forEach((d, i) => d.classList.toggle('active', i === currentSpot));
+        channelBtns.forEach((b, i) => b.classList.toggle('active', i === currentSpot));
+
+        if (counterEl) counterEl.textContent = `${currentSpot + 1} / ${slides.length}`;
+
+        // Dynamic Ambilight Glow based on active spot
+        const spotGlowColors = [
+          'rgba(251, 146, 60, 0.45)', // Burger (Warm Amber Orange)
+          'rgba(52, 211, 153, 0.40)', // Fitness (Vibrant Emerald)
+          'rgba(245, 158, 11, 0.45)', // Alta Moda / Aurelia Minibag (Luxury Gold)
+          'rgba(56, 189, 248, 0.40)', // Dental (Vivid Cyan)
+          'rgba(250, 102, 14, 0.50)'  // DOOH (Signal Orange)
+        ];
+        const tvStage = document.querySelector('.tv-stage-container');
+        const tvAmbientBacklight = document.getElementById('tvAmbientBacklight');
+        if (tvStage && spotGlowColors[currentSpot]) {
+          tvStage.style.setProperty('--stage-glow', spotGlowColors[currentSpot]);
+        }
+        if (tvAmbientBacklight && spotGlowColors[currentSpot]) {
+          tvAmbientBacklight.style.background = spotGlowColors[currentSpot];
+        }
+
+        progressStart = Date.now();
+        if (animFrame) cancelAnimationFrame(animFrame);
+        updateProgressBar();
+      }
+
+      function nextSpot() {
+        showSpot(currentSpot + 1);
+      }
+
+      function startSpotLoop() {
+        if (spotTimer) clearInterval(spotTimer);
+        spotTimer = setInterval(nextSpot, SPOT_DURATION);
+        showSpot(currentSpot);
+      }
+
+      dots.forEach((dot, idx) => {
+        dot.addEventListener('click', () => {
+          showSpot(idx);
+          startSpotLoop();
+        });
+      });
+
+      channelBtns.forEach((btn, idx) => {
+        btn.addEventListener('click', () => {
+          showSpot(idx);
+          startSpotLoop();
+        });
+      });
+
+      startSpotLoop();
+
+      // Dynamic Card with Emil Blur Crossfade
+      const dynamicTag = document.getElementById('tvDynamicTag');
+      const dynamicCounter = document.getElementById('tvDynamicCounter');
+      const dynamicContent = document.getElementById('tvDynamicContent');
+
+      const dynamicCards = [
+        {
+          tag: 'COTAÇÕES',
+          counter: '1/3',
+          html: '<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;"><span style="color: #94A3B8; font-size: 12px;">Dólar:</span><strong style="color: #10B981; font-size: 12px;">R$ 5,74 ▲</strong></div><div style="display: flex; justify-content: space-between; align-items: center;"><span style="color: #94A3B8; font-size: 12px;">Euro:</span><strong style="color: #EF4444; font-size: 12px;">R$ 6,08 ▼</strong></div>'
+        },
+        {
+          tag: 'FLUXO LOCAL',
+          counter: '2/3',
+          html: '<div style="font-size: 11px; font-weight: 700; color: #FB923C; margin-bottom: 2px;">+1.200 Pessoas/Dia</div><div style="font-size: 11.5px; color: #CBD5E1; line-height: 1.3;">Circulação contínua em frente a esta tela neste estabelecimento.</div>'
+        },
+        {
+          tag: 'IMPACTO DOOH',
+          counter: '3/3',
+          html: '<div style="font-size: 11px; font-weight: 700; color: #38BDF8; margin-bottom: 2px;">+82% Recordação</div><div style="font-size: 11.5px; color: #CBD5E1; line-height: 1.3;">Spots de 15s geram mais engajamento do que cartazes estáticos.</div>'
+        }
+      ];
+
+      let currentDynamicIdx = 0;
+      setInterval(() => {
+        if (!dynamicContent) return;
+        dynamicContent.classList.add('transitioning');
+        setTimeout(() => {
+          currentDynamicIdx = (currentDynamicIdx + 1) % dynamicCards.length;
+          const card = dynamicCards[currentDynamicIdx];
+          if (dynamicTag) dynamicTag.textContent = card.tag;
+          if (dynamicCounter) dynamicCounter.textContent = card.counter;
+          dynamicContent.innerHTML = card.html;
+          dynamicContent.classList.remove('transitioning');
+        }, 160);
+      }, 4500);
+
+      // Clima Dinâmico
+      const weatherCity = document.getElementById('tvWeatherCity');
+      const weatherTemp = document.getElementById('tvWeatherTemp');
+      const weatherDesc = document.getElementById('tvWeatherDesc');
+      const weatherIcon = document.getElementById('tvWeatherIcon');
+      const weatherDetails = document.getElementById('tvWeatherDetails');
+
+      const weatherVariations = [
+        { city: 'Blumenau, SC', temp: '27°C', desc: 'Ensolarado', icon: '⛅', details: 'Máx 29°C • Mín 19°C • 💧 62%' },
+        { city: 'Florianópolis, SC', temp: '26°C', desc: 'Parcialmente Nublado', icon: '🌤️', details: 'Máx 27°C • Mín 20°C • 💧 70%' },
+        { city: 'Joinville, SC', temp: '25°C', desc: 'Agradável', icon: '☀️', details: 'Máx 28°C • Mín 18°C • 💧 58%' }
+      ];
+
+      let weatherIdx = 0;
+      setInterval(() => {
+        if (!weatherCity || !weatherTemp) return;
+        weatherIdx = (weatherIdx + 1) % weatherVariations.length;
+        const w = weatherVariations[weatherIdx];
+        weatherCity.textContent = w.city;
+        weatherTemp.textContent = w.temp;
+        weatherDesc.textContent = w.desc;
+        if (weatherIcon) weatherIcon.textContent = w.icon;
+        if (weatherDetails) weatherDetails.innerHTML = w.details;
+      }, 7500);
+    })();
+
+    // 4. Interactive Offline Resilience Simulator Toggle
+    (function() {
+      const toggleBtn = document.getElementById('simToggleBtn');
+      const indicator = document.getElementById('simStatusIndicator');
+      const log = document.getElementById('simLogText');
+      let isOfflineSim = false;
+
+      toggleBtn?.addEventListener('click', () => {
+        isOfflineSim = !isOfflineSim;
+        if (isOfflineSim) {
+          toggleBtn.textContent = 'Restabelecer Conexão Wi-Fi';
+          indicator.innerHTML = '<span style="width: 8px; height: 8px; border-radius: 50%; background: #EF4444; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); display: inline-block;"></span> <span style="color: #EF4444;">WI-FI: DESCONECTADO (OFFLINE)</span>';
+          log.innerHTML = '<strong style="color: #38BDF8;">[CACHE ENGINE ASSUMIU O CONTROLE]:</strong> Internet zerada, mas o player continua rodando 100% dos spots e widgets normalmente sem travar nem piscar tela preta.';
+        } else {
+          toggleBtn.textContent = 'Simular Queda de Internet';
+          indicator.innerHTML = '<span class="pulse-dot-green"></span> <span id="simStatusText">WI-FI: ONLINE • SYNC ATIVO</span>';
+          log.innerHTML = '[Cache Engine] Todos os 5 spots e fontes estão em cache SSD local. Player operando sem interrupção de frames.';
+        }
+      });
+    })();
+
+
+
+    // 6. Interactive Segment Showcase Switcher (Emil Kowalski Craft & Motion)
+    (function() {
+      const segData = {
+        bares: {
+          tag: 'GASTRONOMIA & ENTRETENIMENTO',
+          headline: 'Menu Boards Digitais & Cardápios Dinâmicos',
+          summary: 'Atualize preços instantaneamente, retire itens esgotados sem reimpressão de papel e promova combos de alta margem no momento exato do pedido no balcão e mesas.',
+          benefits: [
+            '<strong>Atualização instantânea via celular:</strong> altere preços e pratos em 3 segundos sem reiniciar telas.',
+            '<strong>Programação automática de Happy Hour:</strong> troque promoções de chopp no segundo exato das 18h de forma autônoma.',
+            '<strong>QR Code integrado na tela:</strong> direcione clientes direto para pedidos no WhatsApp ou cardápio digital.'
+          ],
+          metricVal: '+32%',
+          metricLabel: 'Aumento médio comprovado nas vendas de combos em destaque na tela',
+          ctaText: 'Testar Telas para Bares e Restaurantes',
+          ctaUrl: 'https://wa.me/5547997026699?text=Ol%C3%A1!%20Gostaria%20de%20ver%20uma%20demonstra%C3%A7%C3%A3o%20do%20Arco%20Indoor%20para%20Bares%20e%20Restaurantes',
+          tvStatus: 'CANAL: MENU BOARD DIGITAL',
+          ambientGlow: 'rgba(249, 115, 22, 0.22)',
+          screenHtml: `
+            <div class="seg-board-header gastro-board-header">
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span style="font-size: 16px;">🍔</span>
+                <strong style="color: #FFFFFF; font-size: 13.5px; letter-spacing: 0.03em;">BURGER HOUSE &amp; TAPROOM</strong>
+              </div>
+              <span style="background: rgba(249, 115, 22, 0.2); border: 1px solid rgba(249, 115, 22, 0.4); color: #FB923C; padding: 4px 10px; border-radius: 4px; font-size: 11px; font-weight: 800;">
+                🔥 HAPPY HOUR ATÉ 20H
+              </span>
+            </div>
+
+            <div class="gastro-items-grid">
+              <div>
+                <div class="gastro-item-row">
+                  <div>
+                    <div style="font-weight: 800; font-size: 14.5px; color: #FFFFFF;">Smash Burger Parrillero Duplo</div>
+                    <div style="font-size: 12px; color: #94A3B8;">2x smash 90g, cheddar inglês e bacon artesanal</div>
+                  </div>
+                  <div class="gastro-price">R$ 38,90</div>
+                </div>
+
+                <div class="gastro-item-row">
+                  <div>
+                    <div style="font-weight: 800; font-size: 14.5px; color: #FFFFFF;">Batata Rústica Trufada Especial</div>
+                    <div style="font-size: 12px; color: #94A3B8;">Com flor de sal, alecrim fresco e maionese defumada</div>
+                  </div>
+                  <div class="gastro-price">R$ 29,90</div>
+                </div>
+
+                <div class="gastro-item-row">
+                  <div>
+                    <div style="font-weight: 800; font-size: 14.5px; color: #FFFFFF;">Chopp Artesanal IPA 500ml</div>
+                    <div style="font-size: 12px; color: #94A3B8;">Lúpulo fresco, aromas cítricos e alta refrescância</div>
+                  </div>
+                  <div class="gastro-price" style="color: #34D399;">R$ 14,00 <span style="font-size: 11px; color: #94A3B8; text-decoration: line-through;">R$ 19</span></div>
+                </div>
+              </div>
+
+              <div class="gastro-side-spotlight">
+                <div>
+                  <span style="background: rgba(249,115,22,0.2); color: #FB923C; padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 800; text-transform: uppercase;">
+                    ⭐ Combo Campeão
+                  </span>
+                  <div style="font-size: 16px; font-weight: 900; color: #FFFFFF; margin-top: 10px;">Smash Duplo + Batata + Chopp</div>
+                  <div style="font-size: 24px; font-weight: 900; color: #FB923C; margin: 8px 0;">R$ 59,90</div>
+                  <div style="font-size: 11.5px; color: #94A3B8;">Economia de R$ 22,90 pedindo na tela</div>
+                </div>
+
+                <div style="background: rgba(0,0,0,0.4); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 10px; margin-top: 12px; font-size: 11.5px; color: #CBD5E1;">
+                  📱 <strong>Peça pelo WhatsApp</strong><br>
+                  <span style="color: #E2E8F0; font-size: 11px;">Aponte a câmera para a comanda digital</span>
+                </div>
+              </div>
+            </div>
+          `
+        },
+        academias: {
+          tag: 'FITNESS & PERFORMANCE',
+          headline: 'Mural Digital & Grade de Aulas para Academias',
+          summary: 'Comunique treinos do dia (WOD), horários de aulas e rankings em tempo real, eliminando murais de papel e gerando receita com patrocínio de marcas fitness parceiras.',
+          benefits: [
+            '<strong>Grade de treinos dinâmica:</strong> exiba WODs, aquecimentos e tempos de aula com timers ao vivo.',
+            '<strong>Leaderboard & Rankings:</strong> aumente o engajamento e retenção de alunos com pontuações da semana.',
+            '<strong>Monetização de espaço DOOH:</strong> veicule anúncios de suplementos, vestuário e nutricionistas parceiros.'
+          ],
+          metricVal: '+28%',
+          metricLabel: 'Mais retenção de alunos e engajamento comunitário nos treinos diários',
+          ctaText: 'Testar Telas para Academias e CrossFit',
+          ctaUrl: 'https://wa.me/5547997026699?text=Ol%C3%A1!%20Gostaria%20de%20ver%20uma%20demonstra%C3%A7%C3%A3o%20do%20Arco%20Indoor%20para%20Academias%20e%20CrossFit',
+          tvStatus: 'CANAL: WOD & PERFORMANCE',
+          ambientGlow: 'rgba(56, 189, 248, 0.22)',
+          screenHtml: `
+            <div class="seg-board-header gym-board-header">
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span style="font-size: 16px;">⚡</span>
+                <strong style="color: #FFFFFF; font-size: 13.5px; letter-spacing: 0.03em;">CROSS TRAINING &amp; FITNESS CENTER</strong>
+              </div>
+              <span style="background: rgba(56, 189, 248, 0.2); border: 1px solid rgba(56, 189, 248, 0.4); color: var(--cyan); padding: 4px 10px; border-radius: 4px; font-size: 11px; font-weight: 800;">
+                WOD DO DIA #418
+              </span>
+            </div>
+
+            <div class="gym-grid">
+              <div class="gym-wod-card">
+                <div>
+                  <div style="font-size: 12px; font-weight: 800; color: var(--cyan); text-transform: uppercase;">METCON • FOR TIME (CAP 20')</div>
+                  <div style="font-size: 14.5px; font-weight: 800; color: #FFFFFF; margin: 6px 0;">21 - 15 - 9 Repetições:</div>
+                  <ul style="font-size: 12.5px; color: #CBD5E1; line-height: 1.6; padding-left: 18px;">
+                    <li>Thrusters com Barra Olímpica (42kg)</li>
+                    <li>Chest to Bar Pull-ups</li>
+                    <li>Box Jump Over (60cm)</li>
+                  </ul>
+                </div>
+                <div class="gym-timer-box">
+                  <div style="font-size: 11px; color: #E2E8F0; text-transform: uppercase; font-weight: 700;">Cronômetro da Turma</div>
+                  <div class="gym-timer-num">14:28 <span style="font-size: 13px; color: #94A3B8;">/ 20:00</span></div>
+                </div>
+              </div>
+
+              <div class="gym-leaderboard-box">
+                <div>
+                  <div style="font-size: 12px; font-weight: 800; color: #FBBF24; text-transform: uppercase; margin-bottom: 8px;">
+                    🏆 Leaderboard da Semana
+                  </div>
+                  <div style="display: flex; flex-direction: column; gap: 6px; font-size: 12px;">
+                    <div style="display: flex; justify-content: space-between; background: rgba(255,255,255,0.03); padding: 6px 8px; border-radius: 4px;">
+                      <span>🥇 1º Marcos Silva</span> <strong style="color: #38BDF8;">11:45</strong>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; background: rgba(255,255,255,0.03); padding: 6px 8px; border-radius: 4px;">
+                      <span>🥈 2ª Beatriz Lima</span> <strong style="color: #38BDF8;">12:10</strong>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; background: rgba(255,255,255,0.03); padding: 6px 8px; border-radius: 4px;">
+                      <span>🥉 3º Rodrigo Alves</span> <strong style="color: #38BDF8;">12:44</strong>
+                    </div>
+                  </div>
+                </div>
+
+                <div style="background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 6px; padding: 8px; margin-top: 10px; font-size: 11px; text-align: center;">
+                  🚴 <strong>Próxima Aula:</strong> 19:30 Spinning Extreme (2 vagas)
+                </div>
+              </div>
+            </div>
+          `
+        },
+        clinicas: {
+          tag: 'SAÚDE & BEM-ESTAR',
+          headline: 'Comunicação Humanizada & Chamada de Senhas',
+          summary: 'Reduza drasticamente a sensação de tempo de espera com chamador de senhas sonoro/visual, notícias de bem-estar e campanhas de saúde preventiva na recepção.',
+          benefits: [
+            '<strong>Chamador de senhas integrado:</strong> alerta sonoro e visual por voz sintetizada com número e consultório.',
+            '<strong>Redução de ansiedade na espera:</strong> conteúdos informativos e leves diminuem a percepção de tempo ocioso.',
+            '<strong>Prevenção & Exames:</strong> promova check-ups preventivos e serviços complementares da clínica.'
+          ],
+          metricVal: '-45%',
+          metricLabel: 'Queda drástica na percepção do tempo de espera de pacientes na recepção',
+          ctaText: 'Testar Telas para Clínicas e Consultórios',
+          ctaUrl: 'https://wa.me/5547997026699?text=Ol%C3%A1!%20Gostaria%20de%20ver%20uma%20demonstra%C3%A7%C3%A3o%20do%20Arco%20Indoor%20para%20Cl%C3%ADnicas%20e%20Sa%C3%BAde',
+          tvStatus: 'CANAL: RECEPÇÃO & SENHAS',
+          ambientGlow: 'rgba(16, 185, 129, 0.22)',
+          screenHtml: `
+            <div class="seg-board-header clinic-board-header">
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span style="font-size: 16px;">🩺</span>
+                <strong style="color: #FFFFFF; font-size: 13.5px; letter-spacing: 0.03em;">CENTRO MÉDICO SANTA CATARINA</strong>
+              </div>
+              <span style="background: rgba(16, 185, 129, 0.2); border: 1px solid rgba(16, 185, 129, 0.4); color: #34D399; padding: 4px 10px; border-radius: 4px; font-size: 11px; font-weight: 800;">
+                PAINEL DE ATENDIMENTO
+              </span>
+            </div>
+
+            <div class="clinic-ticket-card">
+              <div style="font-size: 12px; font-weight: 800; color: #94A3B8; letter-spacing: 0.08em; text-transform: uppercase;">
+                CHAMANDO AGORA
+              </div>
+              <div class="clinic-ticket-number">C - 042</div>
+              <div style="font-size: 17px; font-weight: 800; color: #FFFFFF;">
+                CONSULTÓRIO 03 • 2º ANDAR
+              </div>
+              <div style="font-size: 13px; color: #A7F3D0; margin-top: 4px;">
+                Dr. Marcos Silveira — Cardiologia &amp; Check-up Geral
+              </div>
+            </div>
+
+            <div>
+              <div style="font-size: 11.5px; font-weight: 700; color: #94A3B8; text-transform: uppercase; margin-bottom: 6px;">
+                Chamadas Recentes:
+              </div>
+              <div class="clinic-history-row">
+                <div class="clinic-history-item">
+                  <strong style="color: #FFFFFF;">C - 041</strong><br>
+                  <span style="color: #94A3B8;">Sala 02 (Pediatria)</span>
+                </div>
+                <div class="clinic-history-item">
+                  <strong style="color: #FFFFFF;">B - 118</strong><br>
+                  <span style="color: #94A3B8;">Triagem Geral</span>
+                </div>
+                <div class="clinic-history-item">
+                  <strong style="color: #FFFFFF;">A - 095</strong><br>
+                  <span style="color: #94A3B8;">Coleta Exames</span>
+                </div>
+              </div>
+            </div>
+          `
+        },
+        varejo: {
+          tag: 'VAREJO & PONTO DE VENDA',
+          headline: 'Encartes Digitais & Ofertas Relâmpago de Corredor',
+          summary: 'Substitua panfletos impressos caros por painéis digitais dinâmicos. Acione ofertas relâmpago de alto impacto e negocie cotas de patrocínio com indústrias fornecedoras.',
+          benefits: [
+            '<strong>Encarte digital com zero custo gráfico:</strong> lance promoções em segundos sem gastar 1 centavo com gráfica.',
+            '<strong>Ofertas relâmpago cronometradas:</strong> queime estoques sazonais com contagens regressivas no corredor.',
+            '<strong>Rentabilização com fornecedores:</strong> venda cotas de exibição para grandes marcas de bebidas e alimentos.'
+          ],
+          metricVal: '+40%',
+          metricLabel: 'Giro mais rápido de produtos em promoção e economia total em panfletos de papel',
+          ctaText: 'Testar Telas para Supermercados e Varejo',
+          ctaUrl: 'https://wa.me/5547997026699?text=Ol%C3%A1!%20Gostaria%20de%20ver%20uma%20demonstra%C3%A7%C3%A3o%20do%20Arco%20Indoor%20para%20Supermercados%20e%20Varejo',
+          tvStatus: 'CANAL: ENCARTE & PDV',
+          ambientGlow: 'rgba(239, 68, 68, 0.22)',
+          screenHtml: `
+            <div class="seg-board-header retail-board-header">
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span style="font-size: 16px;">🛒</span>
+                <strong style="color: #FFFFFF; font-size: 13.5px; letter-spacing: 0.03em;">SUPERMERCADO CENTRAL • PDV DINÂMICO</strong>
+              </div>
+              <span style="background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.4); color: #F87171; padding: 4px 10px; border-radius: 4px; font-size: 11px; font-weight: 800;">
+                ⚡ OFERTA RELÂMPAGO
+              </span>
+            </div>
+
+            <div class="retail-spotlight">
+              <div>
+                <span style="background: #EF4444; color: #FFFFFF; font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 4px; text-transform: uppercase;">
+                  Açougue &amp; Carnes Nobres
+                </span>
+                <div style="font-size: 17px; font-weight: 900; color: #FFFFFF; margin-top: 6px;">Picanha Bovina Angus Grill (Vácuo)</div>
+                <div style="font-size: 12px; color: #CBD5E1;">Válido apenas hoje enquanto durar o estoque do balcão</div>
+              </div>
+              <div style="text-align: right;">
+                <div style="font-size: 13px; color: #94A3B8; text-decoration: line-through;">R$ 79,90 / kg</div>
+                <div style="font-size: 26px; font-weight: 900; color: #F87171;">R$ 49,90 <span style="font-size: 13px; color: #CBD5E1;">/ kg</span></div>
+              </div>
+            </div>
+
+            <div class="retail-promo-grid">
+              <div class="retail-promo-card">
+                <div style="font-size: 13px; font-weight: 700; color: #FFFFFF;">Cerveja Puro Malte</div>
+                <div style="font-size: 11px; color: #94A3B8;">Lata 350ml</div>
+                <div style="font-size: 16px; font-weight: 800; color: #FB923C; margin-top: 4px;">R$ 4,99</div>
+              </div>
+              <div class="retail-promo-card">
+                <div style="font-size: 13px; font-weight: 700; color: #FFFFFF;">Queijo Gouda Frac.</div>
+                <div style="font-size: 11px; color: #94A3B8;">Pedaço 200g</div>
+                <div style="font-size: 16px; font-weight: 800; color: #FB923C; margin-top: 4px;">R$ 16,90</div>
+              </div>
+              <div class="retail-promo-card">
+                <div style="font-size: 13px; font-weight: 700; color: #FFFFFF;">Azeite Extra Virgem</div>
+                <div style="font-size: 11px; color: #94A3B8;">Vidro 500ml</div>
+                <div style="font-size: 16px; font-weight: 800; color: #FB923C; margin-top: 4px;">R$ 29,90</div>
+              </div>
+            </div>
+
+            <div style="background: rgba(255,255,255,0.02); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 7px 12px; font-size: 11px; text-align: center; color: #94A3B8; margin-top: 10px;">
+              💳 <em>Informe seu CPF no caixa para ativar o desconto exclusivo do Clube Arco</em>
+            </div>
+          `
+        }
+      };
+
+      const tabs = document.querySelectorAll('.seg-nav-tab');
+      const glider = document.getElementById('segGlider');
+      const viewport = document.getElementById('segScreenViewport');
+      const chassis = document.getElementById('segDisplayChassis');
+
+      const categoryText = document.getElementById('segCategoryText');
+      const headline = document.getElementById('segHeadline');
+      const summary = document.getElementById('segSummary');
+      const benefit1 = document.getElementById('segBenefit1');
+      const benefit2 = document.getElementById('segBenefit2');
+      const benefit3 = document.getElementById('segBenefit3');
+      const metricVal = document.getElementById('segMetricVal');
+      const metricLabel = document.getElementById('segMetricLabel');
+      const ctaBtn = document.getElementById('segCtaBtn');
+      const ctaText = document.getElementById('segCtaText');
+      const tvStatusTag = document.getElementById('segTvStatusTag');
+
+      function updateGlider(activeTab) {
+        if (!glider || !activeTab) return;
+        glider.style.transform = `translateX(${activeTab.offsetLeft}px)`;
+        glider.style.width = `${activeTab.offsetWidth}px`;
+      }
+
+      function switchSegment(segKey, clickedTab) {
+        const data = segData[segKey];
+        if (!data || !viewport) return;
+
+        tabs.forEach(t => t.classList.remove('active'));
+        if (clickedTab) clickedTab.classList.add('active');
+        updateGlider(clickedTab);
+
+        // Emil Kowalski craft: blur-crossfade transition
+        viewport.classList.add('is-transitioning');
+
+        setTimeout(() => {
+          viewport.innerHTML = data.screenHtml;
+
+          if (categoryText) categoryText.textContent = data.tag;
+          if (headline) headline.textContent = data.headline;
+          if (summary) summary.textContent = data.summary;
+          if (benefit1) benefit1.innerHTML = data.benefits[0];
+          if (benefit2) benefit2.innerHTML = data.benefits[1];
+          if (benefit3) benefit3.innerHTML = data.benefits[2];
+          if (metricVal) metricVal.textContent = data.metricVal;
+          if (metricLabel) metricLabel.textContent = data.metricLabel;
+          if (ctaText) ctaText.textContent = data.ctaText;
+          if (ctaBtn) ctaBtn.href = data.ctaUrl;
+          if (tvStatusTag) tvStatusTag.textContent = data.tvStatus;
+          if (chassis) chassis.style.setProperty('--seg-ambient-glow', data.ambientGlow);
+
+          viewport.classList.remove('is-transitioning');
+        }, 180);
+      }
+
+      tabs.forEach(tab => {
+        tab.addEventListener('click', () => {
+          const segKey = tab.dataset.segment;
+          switchSegment(segKey, tab);
+        });
+      });
+
+      // Initial render & glider position
+      const initialTab = document.querySelector('.seg-nav-tab.active') || tabs[0];
+      if (initialTab) {
+        updateGlider(initialTab);
+        const initialKey = initialTab.dataset.segment || 'bares';
+        if (segData[initialKey] && viewport) {
+          viewport.innerHTML = segData[initialKey].screenHtml;
+        }
+      }
+
+      window.addEventListener('resize', () => {
+        const currentActive = document.querySelector('.seg-nav-tab.active');
+        if (currentActive) updateGlider(currentActive);
+      });
+
+      // Simulated TV Clock
+      const segClockEl = document.getElementById('segTvClock');
+      function updateSegClock() {
+        if (!segClockEl) return;
+        const now = new Date();
+        const hrs = String(now.getHours()).padStart(2, '0');
+        const min = String(now.getMinutes()).padStart(2, '0');
+        const sec = String(now.getSeconds()).padStart(2, '0');
+        segClockEl.textContent = `${hrs}:${min}:${sec}`;
+      }
+      setInterval(updateSegClock, 1000);
+      updateSegClock();
+    })();
+
+    // 7. Dynamic Pricing Tiers Integration
+    (function () {
+      const grid = document.getElementById('pricingGrid');
+      const tail = document.getElementById('pricingTail');
+      const btnMonthly = document.getElementById('cycleMonthly');
+      const btnAnnual = document.getElementById('cycleAnnual');
+      const indicator = document.getElementById('segmentedIndicator');
+      if (!grid) return;
+
+      let currentPlans = [
+        {
+          id: 'starter',
+          name: 'starter',
+          display_name: '1 Tela (Ponto Individual)',
+          price_monthly: 100.0,
+          price_yearly: 1000.0,
+          max_devices: 1,
+          max_storage_mb: 2048,
+          remote_control: 1,
+          remote_url: 1,
+          priority_support: 0,
+          active: 1
+        },
+        {
+          id: 'pro',
+          name: 'pro',
+          display_name: 'Até 3 Telas (Rede Local)',
+          price_monthly: 300.0,
+          price_yearly: 3000.0,
+          max_devices: 3,
+          max_storage_mb: 6144,
+          remote_control: 1,
+          remote_url: 1,
+          priority_support: 1,
+          active: 1
+        },
+        {
+          id: 'enterprise',
+          name: 'enterprise',
+          display_name: 'Redes & Franquias (Multi-Telas)',
+          price_monthly: 0,
+          price_yearly: 0,
+          max_devices: -1,
+          max_storage_mb: -1,
+          remote_control: 1,
+          remote_url: 1,
+          priority_support: 1,
+          active: 1
+        }
+      ];
+
+      const numFormat = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      let cycle = 'monthly';
+
+      function renderPlans() {
+        const publicPlans = currentPlans.filter(p => p.active && p.id !== 'free' && (p.name || '').toLowerCase() !== 'free');
+
+        grid.innerHTML = publicPlans.map((p, idx) => {
+          const isAnnual = cycle === 'annual';
+          const hasYearly = p.price_yearly > 0;
+          const rawPrice = isAnnual && hasYearly ? (p.price_yearly / 12) : p.price_monthly;
+          const isQuote = !(rawPrice > 0);
+          const formattedPrice = isQuote ? 'Sob Consulta' : 'R$ ' + numFormat.format(rawPrice);
+          const isFeatured = p.name === 'pro' || p.id === 'pro';
+
+          const screensText = p.max_devices === -1
+            ? '<strong>Telas Ilimitadas</strong>'
+            : (p.max_devices === 1 ? '<strong>1 Tela</strong> (Ponto de exibição)' : '<strong>Até ' + p.max_devices + ' Telas</strong>');
+
+          const storageText = p.max_storage_mb === -1
+            ? 'Armazenamento em nuvem ilimitado'
+            : (p.max_storage_mb >= 1024
+              ? Math.round(p.max_storage_mb / 1024) + ' GB de armazenamento em nuvem'
+              : p.max_storage_mb + ' MB de armazenamento em nuvem');
+
+          const remoteCtrlText = p.remote_control
+            ? 'Controle remoto e status em tempo real'
+            : 'Operação e atualizações locais';
+
+          const remoteUrlText = p.remote_url
+            ? 'Multi-zonas, clima, notícias e widgets web'
+            : 'Multi-zonas com vídeos e imagens';
+
+          const supportText = p.priority_support
+            ? '<strong>Suporte prioritário via WhatsApp</strong>'
+            : 'Suporte técnico padrão';
+
+          let yearlyInfo = '';
+          if (isAnnual && hasYearly) {
+            yearlyInfo = '<div style="font-size: 12px; color: #FB923C; margin-top: -8px; margin-bottom: 12px; font-weight: 600;">R$ ' + numFormat.format(p.price_yearly) + ' faturado anualmente</div>';
+          } else if (!isQuote && hasYearly) {
+            yearlyInfo = '<div style="font-size: 12px; color: var(--text-muted); margin-top: -8px; margin-bottom: 12px;">Economize no plano anual</div>';
+          }
+
+          let ctaBtn = '';
+          if (!isQuote) {
+            ctaBtn = '<a href="/app#/register?plan=' + encodeURIComponent(p.id || p.name) + '" class="btn ' + (isFeatured ? 'btn-glow-primary' : 'btn-glass') + '" style="width: 100%; margin-top: 16px; border-radius: var(--radius-full);">Assinar Agora</a>';
+          } else {
+            ctaBtn = '<a href="https://wa.me/5547997026699?text=Ol%C3%A1!%20Gostaria%20de%20um%20or%C3%A7amento%20para%20o%20plano%20' + encodeURIComponent(p.display_name || p.name) + '" target="_blank" class="btn btn-whatsapp-pill" style="width: 100%; margin-top: 16px; border-radius: var(--radius-full);">Falar com Consultor</a>';
+          }
+
+          const priceSuffix = !isQuote ? ' <span>/mês</span>' : '';
+          const planTitle = p.display_name || p.name;
+          const cardClass = isFeatured ? 'pricing-tier-card featured' : 'pricing-tier-card';
+
+          return '<div class="' + cardClass + '">'
+            + '<div>'
+            + '<h3>' + planTitle + '</h3>'
+            + '<div class="price mono-number">' + formattedPrice + priceSuffix + '</div>'
+            + yearlyInfo
+            + '<ul>'
+            + '<li>' + screensText + '</li>'
+            + '<li>' + storageText + '</li>'
+            + '<li>' + remoteCtrlText + '</li>'
+            + '<li>' + remoteUrlText + '</li>'
+            + '<li>' + supportText + '</li>'
+            + '<li>Operação 100% offline (cache local)</li>'
+            + '</ul>'
+            + '</div>'
+            + ctaBtn
+            + '</div>';
+        }).join('');
+
+        if (tail) {
+          tail.innerHTML = '<div class="pricing-tier-card" style="border: 1px dashed var(--border-light); background: rgba(255, 255, 255, 0.02); text-align: center; padding: 24px 20px; margin-top: 16px;">'
+            + '<h3 style="font-size: 20px;">Projeto Especial ou Grande Rede Corporativa?</h3>'
+            + '<p style="color: var(--text-muted); max-width: 550px; margin: 10px auto 20px; font-size: 14px; line-height: 1.5;">'
+            + 'Possui dezenas ou centenas de telas para franquias, supermercados ou projetos corporativos? Fale com a equipe Arco Tech para condições e SLA sob medida.'
+            + '</p>'
+            + '<a href="https://wa.me/5547997026699?text=Ol%C3%A1!%20Gostaria%20de%20um%20or%C3%A7amento%20para%20grande%20rede%20de%20telas" target="_blank" class="btn btn-whatsapp-pill" style="margin: 0 auto;">'
+            + 'Solicitar Cotação Personalizada'
+            + '</a>'
+            + '</div>';
+        }
+      }
+
+      renderPlans();
+
+      btnMonthly?.addEventListener('click', () => {
+        cycle = 'monthly';
+        btnMonthly.classList.add('active');
+        btnAnnual?.classList.remove('active');
+        indicator?.classList.remove('annual');
+        renderPlans();
+      });
+
+      btnAnnual?.addEventListener('click', () => {
+        cycle = 'annual';
+        btnAnnual.classList.add('active');
+        btnMonthly?.classList.remove('active');
+        indicator?.classList.add('annual');
+        renderPlans();
+      });
+
+      fetch('/api/subscription/plans')
+        .then(r => {
+          if (!r.ok) throw new Error('Status ' + r.status);
+          return r.json();
+        })
+        .then(plans => {
+          if (Array.isArray(plans) && plans.length > 0) {
+            currentPlans = plans;
+            renderPlans();
+          }
+        })
+        .catch(err => {
+          console.warn('[pricing] Usando dados locais:', err);
+        });
+    })();
+
+    // 8. Choreographed Scroll Reveals (IntersectionObserver)
+    (function() {
+      if ('IntersectionObserver' in window) {
+        const observer = new IntersectionObserver((entries) => {
+          entries.forEach(entry => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('is-revealed');
+              observer.unobserve(entry.target);
+            }
+          });
+        }, {
+          threshold: 0.1,
+          rootMargin: '0px 0px -40px 0px'
+        });
+
+        document.querySelectorAll('.reveal-on-scroll').forEach(el => observer.observe(el));
+      } else {
+        document.querySelectorAll('.reveal-on-scroll').forEach(el => el.classList.add('is-revealed'));
+      }
+    })();
+
+    // 8.5 Interactive Living TV Cards Orchestrator & 24H Radial Clock (AgentFlow / Awwwards)
+    (function() {
+      // Stage 1: Living TV Swarm (Hero / Orchestrator)
+      const container = document.getElementById('tvSwarmContainer');
+      const canvas = document.getElementById('tvSwarmCanvas');
+      const btnToggle = document.getElementById('btnToggleSwarm');
+      const btnIcon = document.getElementById('btnSwarmIcon');
+      const btnText = document.getElementById('btnSwarmText');
+      const statusNote = document.getElementById('tvSwarmStatusNote');
+
+      if (canvas && container) {
+        let isOrganized = true;
+        const tvElements = [];
+
+        // Definition of the 3 columns matching Image 4 & 9:
+        // Col 0: 16 TVs (Menu Boards & Bares - 32 Telas)
+        // Col 1: 20 TVs (Varejo & PDV - 71 Telas)
+        // Col 2: 12 TVs (Academias & Clínicas - 21 Telas)
+        const colDefinitions = [
+          { count: 16, colsInCol: 4, label: 'Bares' },
+          { count: 20, colsInCol: 4, label: 'Varejo' },
+          { count: 12, colsInCol: 3, label: 'Fitness' }
+        ];
+
+        // Create mini TV cards
+        let tvIndex = 0;
+        colDefinitions.forEach((colDef, colIdx) => {
+          for (let i = 0; i < colDef.count; i++) {
+            const tv = document.createElement('div');
+            tv.className = 'mini-tv-card';
+            tv.dataset.col = colIdx;
+            tv.dataset.index = tvIndex++;
+            tv.innerHTML = `
+              <div class="mini-tv-inner">
+                <div class="mini-tv-line ${i % 3 === 0 ? 'accent' : i % 3 === 1 ? 'cyan' : ''}"></div>
+                <div class="mini-tv-line"></div>
+                <div class="mini-tv-dot"></div>
+              </div>
+            `;
+            canvas.appendChild(tv);
+            tvElements.push(tv);
+          }
+        });
+
+        function layoutSwarm() {
+          const rect = canvas.getBoundingClientRect();
+          const width = rect.width || canvas.offsetWidth || 900;
+          const height = rect.height || 330;
+          const colWidth = width / 3;
+
+          tvElements.forEach(tv => {
+            const colIdx = parseInt(tv.dataset.col, 10);
+            const indexInCol = tvElements.filter((t, i) => i < parseInt(tv.dataset.index, 10) && parseInt(t.dataset.col, 10) === colIdx).length;
+
+            if (isOrganized) {
+              // Position in organized neat grid per column (Image 4 & 9)
+              const cardW = 38;
+              const cardH = 24;
+              const gapX = 8;
+              const gapY = 8;
+              const itemsPerRow = colDefinitions[colIdx].colsInCol;
+              const row = Math.floor(indexInCol / itemsPerRow);
+              const col = indexInCol % itemsPerRow;
+
+              const blockW = itemsPerRow * (cardW + gapX) - gapX;
+              const startX = colIdx * colWidth + (colWidth - blockW) / 2;
+              const startY = 75; // below the column count header
+
+              const posX = startX + col * (cardW + gapX);
+              const posY = startY + row * (cardH + gapY);
+
+              tv.style.transform = `translate3d(${posX}px, ${posY}px, 0) rotate(0deg)`;
+            } else {
+              // Scatter randomly across canvas (Images 2 & 3)
+              const padX = 20;
+              const padY = 20;
+              const posX = padX + Math.random() * (width - 70);
+              const posY = padY + Math.random() * (height - 50);
+              const rot = (Math.random() - 0.5) * 36; // -18deg to +18deg
+              tv.style.transform = `translate3d(${posX}px, ${posY}px, 0) rotate(${rot.toFixed(1)}deg)`;
+            }
+          });
+        }
+
+        function toggleSwarmState() {
+          isOrganized = !isOrganized;
+          if (isOrganized) {
+            container.classList.add('is-organized');
+            if (btnIcon) btnIcon.textContent = '🎲';
+            if (btnText) btnText.textContent = 'Embaralhar Telas';
+            if (statusNote) statusNote.textContent = '124 telas conectadas, organizadas e transmitindo em sincronia';
+          } else {
+            container.classList.remove('is-organized');
+            if (btnIcon) btnIcon.textContent = '⚡';
+            if (btnText) btnText.textContent = 'Sincronizar Telas';
+            if (statusNote) statusNote.textContent = 'Telas operando de forma autônoma e distribuída no território';
+          }
+          layoutSwarm();
+        }
+
+        btnToggle?.addEventListener('click', toggleSwarmState);
+        window.addEventListener('resize', layoutSwarm);
+
+        // Initial organization
+        setTimeout(layoutSwarm, 100);
+
+        // Auto organize on scroll into view if scattered
+        if ('IntersectionObserver' in window) {
+          const obs = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+              if (entry.isIntersecting && !isOrganized) {
+                toggleSwarmState();
+              }
+            });
+          }, { threshold: 0.3 });
+          obs.observe(container);
+        }
+      }
+
+      // Stage 2: Radial 24H TV Clock (Image 6)
+      const radialDial = document.getElementById('radialTvDial');
+      if (radialDial) {
+        const totalHours = 24;
+        const radius = 118; // px from center
+        const dialCenter = 145; // half of 290px
+        const tvRadiusW = 13;
+        const tvRadiusH = 8.5;
+
+        for (let h = 0; h < totalHours; h++) {
+          const item = document.createElement('div');
+          item.className = 'radial-tv-item';
+          item.dataset.hour = h;
+          item.innerHTML = '<div class="radial-tv-item-screen"></div>';
+
+          // Circular placement
+          const angle = (h / totalHours) * 2 * Math.PI - Math.PI / 2;
+          const x = dialCenter + Math.cos(angle) * radius - tvRadiusW;
+          const y = dialCenter + Math.sin(angle) * radius - tvRadiusH;
+          const rot = (h / totalHours) * 360;
+
+          item.style.left = `${x.toFixed(1)}px`;
+          item.style.top = `${y.toFixed(1)}px`;
+          item.style.transform = `rotate(${rot.toFixed(1)}deg)`;
+
+          radialDial.appendChild(item);
+        }
+
+        // Active illumination cycle (Image 6)
+        let activeHour = new Date().getHours();
+        function updateRadialClock() {
+          const now = new Date();
+          const curHour = now.getHours();
+          const items = radialDial.querySelectorAll('.radial-tv-item');
+          items.forEach((item, idx) => {
+            if (idx <= curHour || idx === (activeHour % totalHours)) {
+              item.classList.add('is-active');
+            } else {
+              item.classList.remove('is-active');
+            }
+          });
+          activeHour = (activeHour + 1) % totalHours;
+        }
+
+        setInterval(updateRadialClock, 1200);
+        updateRadialClock();
+      }
+    })();
+
+    // 9. Emil Kowalski Sonner Toast Notification & TV Live Simulation
+    (function() {
+      const container = document.getElementById('sonnerContainer');
+      const btnTvOffline = document.getElementById('btnTvSimulateOffline');
+      const tvNetDot = document.getElementById('tvNetDot');
+      const tvNetLabel = document.getElementById('tvNetLabel');
+      const tvCacheStatusChip = document.getElementById('tvCacheStatusChip');
+      const tvLivePill = document.querySelector('.tv-live-pill');
+      let isTvOfflineSim = false;
+
+      window.showToast = function(title, desc, icon = '🛡️') {
+        if (!container) return;
+        const toast = document.createElement('div');
+        toast.className = 'sonner-toast';
+        toast.innerHTML = `
+          <div class="sonner-toast-icon">${icon}</div>
+          <div>
+            <div class="sonner-toast-title">${title}</div>
+            <div class="sonner-toast-desc">${desc}</div>
+          </div>
+        `;
+        container.appendChild(toast);
+        requestAnimationFrame(() => toast.classList.add('sonner-visible'));
+        setTimeout(() => {
+          toast.classList.remove('sonner-visible');
+          setTimeout(() => toast.remove(), 320);
+        }, 4200);
+      };
+
+      btnTvOffline?.addEventListener('click', () => {
+        isTvOfflineSim = !isTvOfflineSim;
+        if (isTvOfflineSim) {
+          btnTvOffline.classList.add('offline-active');
+          if (tvNetDot) {
+            tvNetDot.style.background = '#EF4444';
+          }
+          if (tvNetLabel) tvNetLabel.textContent = 'Restabelecer Internet';
+          if (tvCacheStatusChip) {
+            tvCacheStatusChip.innerHTML = '<span style="color: #F87171; font-weight: 800;">CACHE LOCAL (OFFLINE)</span>';
+          }
+          if (tvLivePill) {
+            tvLivePill.innerHTML = '<span class="pulse-dot-green" style="width: 6px; height: 6px; background: #F59E0B;"></span><span>CACHE LOCAL ATIVO</span><span style="color: #94A3B8;">•</span><span style="color: #FCD34D;">SEM INTERNET</span>';
+          }
+          window.showToast(
+            'Wi-Fi Desconectado!',
+            'A TV continua transmitindo sem interrupção de vídeo ou widgets devido ao cache SSD local.',
+            '⚡'
+          );
+        } else {
+          btnTvOffline.classList.remove('offline-active');
+          if (tvNetDot) {
+            tvNetDot.style.background = '#10B981';
+          }
+          if (tvNetLabel) tvNetLabel.textContent = '⚡ Simular Queda de Wi-Fi';
+          if (tvCacheStatusChip) {
+            tvCacheStatusChip.innerHTML = '<span>OFFLINE SYNC: 100%</span>';
+          }
+          if (tvLivePill) {
+            tvLivePill.innerHTML = '<span class="pulse-dot-green" style="width: 6px; height: 6px; background: #EF4444;"></span><span>AO VIVO</span><span style="color: #94A3B8;">•</span><span style="color: #CBD5E1;">CANAL COMERCIAL 01</span>';
+          }
+          window.showToast(
+            'Conexão Restabelecida',
+            'O player sincronizou com o CMS em nuvem em background.',
+            '🟢'
+          );
+        }
+      });
+    })();
+  </script>
+
+  <!-- Sonner Toast Container -->
+  <div id="sonnerContainer" class="sonner-container" aria-live="polite"></div>
+</body>
+
+</html>

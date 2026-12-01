@@ -359,6 +359,8 @@ const migrations = [
   // #158: agency uploads land in this bound folder (and its subtree). NULL = root (pre-#158
   // tokens, or admin unbound). ON DELETE SET NULL so deleting the folder falls back to root.
   "ALTER TABLE api_tokens ADD COLUMN upload_folder_id TEXT REFERENCES content_folders(id) ON DELETE SET NULL",
+  // Client portal sub-users: master agency token can mint sub-keys with parent_token_id set.
+  "ALTER TABLE api_tokens ADD COLUMN parent_token_id TEXT REFERENCES api_tokens(id) ON DELETE CASCADE",
   // #73: agency-upload notification queue (batched digest).
   "CREATE TABLE IF NOT EXISTS agency_notifications (id INTEGER PRIMARY KEY AUTOINCREMENT, workspace_id TEXT NOT NULL, token_id TEXT NOT NULL, playlist_id TEXT NOT NULL, action TEXT NOT NULL, content_id TEXT, created_at INTEGER NOT NULL DEFAULT (strftime('%s','now')), sent_at INTEGER)",
   "CREATE INDEX IF NOT EXISTS idx_agency_notifications_unsent ON agency_notifications(sent_at)",
@@ -3619,6 +3621,12 @@ const migrations = [
    * token of every marked row, so a leaked URL's redeemer is cut off. Not a secret — a flag.
    */
   'ALTER TABLE devices ADD COLUMN enrol_redeemed INTEGER NOT NULL DEFAULT 0',
+  // Arco Indoor: desativar plano Free da listagem pública e ajustar valores base (R$ 100/tela)
+  "UPDATE plans SET active = 0 WHERE id = 'free' OR name = 'free'",
+  "UPDATE plans SET display_name = '1 Tela (Ponto Individual)', max_devices = 1, max_storage_mb = 2048, price_monthly = 100.00, price_yearly = 1000.00, active = 1 WHERE id = 'starter'",
+  "UPDATE plans SET display_name = 'Até 3 Telas (Rede Local)', max_devices = 3, max_storage_mb = 6144, priority_support = 1, price_monthly = 300.00, price_yearly = 3000.00, active = 1 WHERE id = 'pro'",
+  "UPDATE plans SET display_name = 'Redes & Franquias (Multi-Telas)', max_devices = -1, max_storage_mb = -1, priority_support = 1, price_monthly = 0, price_yearly = 0, active = 1 WHERE id = 'enterprise'",
+  "UPDATE plans SET display_name = 'Anunciante (1 Tela - Spot 15s)', max_devices = 1, max_storage_mb = 1024, price_monthly = 100.00, price_yearly = 1000.00, active = 1 WHERE id = 'cota_anuncio'",
 ];
 // Apply each ALTER idempotently. A "duplicate column name" / "already exists"
 // error means the column is already present (expected on a migrated DB) - benign.

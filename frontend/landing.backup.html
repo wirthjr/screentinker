@@ -1,0 +1,3138 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <!-- SEO Primário -->
+  <title>Arco Indoor - Mídia Indoor e TV Corporativa Inteligente</title>
+  <meta name="description"
+    content="Arco Indoor: Plataforma completa de mídia indoor, sinalização digital e TV corporativa. Gerencie suas telas remotamente com vídeos, notícias ao vivo, clima e agendamentos inteligentes.">
+  <meta name="keywords"
+    content="midia indoor, sinalizacao digital, tv corporativa, menu digital, painel de led, digital signage brasil, arco sistemas, arco indoor, gestao de telas, tv box indoor">
+  <meta name="author" content="Arco Tech Sistemas">
+  <meta name="robots" content="index, follow">
+
+  <!-- Open Graph / Redes Sociais -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Arco Indoor - Mídia Indoor e TV Corporativa Inteligente">
+  <meta property="og:description"
+    content="Transforme suas TVs em canais poderosos de vendas e comunicação. Gestão 100% em nuvem com funcionamento offline contínuo.">
+  <meta property="og:image" content="/assets/arco/banner.png">
+  <meta property="og:site_name" content="Arco Indoor">
+
+  <!-- Favicons -->
+  <link rel="icon" type="image/png" sizes="192x192" href="/assets/arco/logo-512.png">
+  <link rel="apple-touch-icon" href="/assets/arco/logo-512.png">
+  <meta name="theme-color" content="#0B1120">
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+    rel="stylesheet">
+
+  <style>
+    *,
+    *::before,
+    *::after {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    :root {
+      --primary: #EA580C;
+      --primary-hover: #C2410C;
+      --primary-glow: rgba(234, 88, 12, 0.25);
+      --accent: #38BDF8;
+      --bg: #0B1120;
+      --bg-card: #131E32;
+      --bg-card-hover: #1A2844;
+      --border: #1E293B;
+      --border-light: #334155;
+      --text: #F8FAFC;
+      --text-muted: #94A3B8;
+      --whatsapp: #22C55E;
+      --whatsapp-hover: #16A34A;
+      --radius: 12px;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    img {
+      max-width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    /* Utilitários */
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    .text-center {
+      text-align: center;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 16px;
+      background: rgba(234, 88, 12, 0.12);
+      border: 1px solid rgba(234, 88, 12, 0.35);
+      color: #FB923C;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 9999px;
+      margin-bottom: 20px;
+    }
+
+    .badge-dot {
+      width: 8px;
+      height: 8px;
+      background: #F97316;
+      border-radius: 50%;
+      box-shadow: 0 0 10px #F97316;
+    }
+
+    /* Botões */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 12px 24px;
+      font-size: 15px;
+      font-weight: 600;
+      border-radius: var(--radius);
+      transition: all 0.25s ease;
+      cursor: pointer;
+      border: none;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--primary), #F97316);
+      color: #FFF;
+      box-shadow: 0 4px 20px var(--primary-glow);
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #F97316, var(--primary-hover));
+      transform: translateY(-2px);
+      box-shadow: 0 6px 24px rgba(234, 88, 12, 0.4);
+    }
+
+    .btn-outline {
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      border: 1px solid var(--border-light);
+    }
+
+    .btn-outline:hover {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: #64748B;
+      transform: translateY(-2px);
+    }
+
+    .btn-whatsapp {
+      background: #25D366;
+      color: #FFF;
+      font-weight: 700;
+      box-shadow: 0 4px 18px rgba(37, 211, 102, 0.25);
+    }
+
+    .btn-whatsapp:hover {
+      background: var(--whatsapp-hover);
+      transform: translateY(-2px);
+      box-shadow: 0 6px 24px rgba(37, 211, 102, 0.35);
+    }
+
+    /* Navbar */
+    nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 1000;
+      background: rgba(11, 17, 32, 0.85);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      transition: all 0.3s;
+    }
+
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 76px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+    }
+
+    .brand img {
+      height: 42px;
+      width: auto;
+      object-fit: contain;
+    }
+
+    .brand-title span {
+      color: var(--primary);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+    }
+
+    .nav-links a {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-muted);
+      transition: color 0.2s;
+    }
+
+    .nav-links a:hover {
+      color: #FFF;
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    /* Hero */
+    .hero {
+      padding: 160px 0 80px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 900px;
+      height: 450px;
+      background: radial-gradient(circle, rgba(234, 88, 12, 0.16) 0%, rgba(56, 189, 248, 0.05) 50%, transparent 70%);
+      filter: blur(80px);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .hero-content {
+      position: relative;
+      z-index: 1;
+      max-width: 860px;
+      margin: 0 auto;
+      text-align: center;
+    }
+
+    .hero h1 {
+      font-size: clamp(34px, 5.2vw, 58px);
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: -1.2px;
+      margin-bottom: 24px;
+    }
+
+    .hero h1 span.gradient {
+      background: linear-gradient(135deg, #FFF 30%, #FB923C 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero p {
+      font-size: clamp(16px, 2vw, 19px);
+      color: var(--text-muted);
+      line-height: 1.6;
+      max-width: 680px;
+      margin: 0 auto 36px;
+    }
+
+    .hero-btns {
+      display: flex;
+      gap: 16px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-bottom: 60px;
+    }
+
+    /* Mockup de TV com Multi-Zonas e Simulação Mídia Indoor Real */
+    .screen-mockup {
+      position: relative;
+      max-width: 960px;
+      margin: 0 auto;
+      background: #000;
+      border: 12px solid #1E293B;
+      border-radius: 18px;
+      box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.9), 0 10px 30px rgba(0, 0, 0, 0.6);
+      overflow: hidden;
+      aspect-ratio: 16 / 9;
+    }
+
+    .screen-glare {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.01) 35%, transparent 60%);
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .screen-stand {
+      width: 140px;
+      height: 24px;
+      background: #1E293B;
+      margin: 0 auto;
+      border-radius: 0 0 10px 10px;
+      border: 1px solid #334155;
+      border-top: none;
+    }
+
+    .screen-base {
+      width: 320px;
+      height: 10px;
+      background: #334155;
+      margin: 0 auto 60px;
+      border-radius: 6px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+    }
+
+    .screen-grid {
+      display: grid;
+      grid-template-columns: 2.3fr 1fr;
+      grid-template-rows: 1fr auto;
+      height: 100%;
+      width: 100%;
+      background: #020617;
+      color: #FFF;
+      position: relative;
+    }
+
+    /* Zona Principal: Spots Comerciais */
+    .screen-main-zone {
+      background: #0F172A;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .tv-hud-top {
+      position: absolute;
+      top: 10px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 10;
+    }
+
+    .tv-live-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(8px);
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-weight: 700;
+      font-size: 10px;
+      color: #F1F5F9;
+      letter-spacing: 0.5px;
+    }
+
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #EF4444;
+      display: inline-block;
+    }
+
+    .tv-hud-sep {
+      color: #64748B;
+      font-size: 9px;
+    }
+
+    .tv-hud-channel {
+      color: #94A3B8;
+      font-size: 9px;
+    }
+
+    .tv-spot-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(8px);
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 10px;
+      font-weight: 600;
+      color: #CBD5E1;
+    }
+
+    .spot-tag {
+      color: var(--primary);
+      font-weight: 800;
+      letter-spacing: 0.5px;
+    }
+
+    .spot-counter {
+      background: rgba(234, 88, 12, 0.2);
+      color: #FB923C;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-weight: 700;
+    }
+
+    .tv-slides-wrapper {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-height: 260px;
+      overflow: hidden;
+      flex: 1;
+    }
+
+    .tv-slide {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 34px 20px 22px;
+      background: radial-gradient(circle at 75% 30%, rgba(30, 41, 59, 0.4) 0%, #0F172A 85%);
+      opacity: 0;
+      transform: scale(0.97);
+      transition: opacity 0.5s cubic-bezier(0.16, 1, 0.3, 1), transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .tv-slide-backdrop {
+      position: absolute;
+      inset: 0;
+      background-image: var(--spot-bg-img);
+      background-size: cover;
+      background-position: center right;
+      opacity: 0.16;
+      filter: blur(8px);
+      transform: scale(1.08);
+      pointer-events: none;
+      z-index: 0;
+      transition: opacity 0.6s ease;
+    }
+
+    .tv-slide.active .tv-slide-backdrop {
+      animation: spotKenBurns 18s ease-in-out infinite alternate;
+    }
+
+    .tv-slide.active {
+      opacity: 1;
+      transform: scale(1);
+      pointer-events: auto;
+      z-index: 2;
+    }
+
+    .tv-slide-content {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      justify-content: space-between;
+      position: relative;
+      z-index: 1;
+    }
+
+    .spot-main-layout {
+      display: grid;
+      grid-template-columns: 1.22fr 0.98fr;
+      gap: 14px;
+      align-items: center;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .spot-info-col {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-width: 0;
+    }
+
+    .spot-badges-row {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+      margin-top: 5px;
+    }
+
+    .spot-mini-tag {
+      font-size: 9.5px;
+      font-weight: 700;
+      color: #E2E8F0;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 2px 7px;
+      border-radius: 4px;
+      display: inline-flex;
+      align-items: center;
+      white-space: nowrap;
+    }
+
+    .spot-creative-col {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      height: 100%;
+    }
+
+    .spot-creative-frame {
+      position: relative;
+      width: 100%;
+      max-width: 250px;
+      aspect-ratio: 5 / 3.2;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 10px 24px -4px rgba(0, 0, 0, 0.7);
+      transition: transform 0.4s ease;
+    }
+
+    .tv-slide.active .spot-creative-frame {
+      animation: creativeFloat 4s ease-in-out infinite alternate;
+    }
+
+    .spot-creative-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transform: scale(1.02);
+      transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .spot-floating-chip {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: var(--spot-accent, #EA580C);
+      color: #FFF;
+      font-size: 8.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.6);
+      animation: pulseBadge 2.4s infinite;
+      z-index: 3;
+    }
+
+    .spot-scan-line {
+      position: absolute;
+      top: 0;
+      left: -100%;
+      width: 60%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+      transform: skewX(-20deg);
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .tv-slide.active .spot-scan-line {
+      animation: spotShimmerScan 3.5s ease-in-out infinite;
+    }
+
+    @keyframes creativeFloat {
+      0% { transform: translateY(0px); }
+      100% { transform: translateY(-4px); }
+    }
+
+    @keyframes spotKenBurns {
+      0% { transform: scale(1.03) translate(0, 0); }
+      50% { transform: scale(1.08) translate(-1%, -1%); }
+      100% { transform: scale(1.04) translate(1%, 0.5%); }
+    }
+
+    @keyframes pulseBadge {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+
+    @keyframes spotShimmerScan {
+      0% { left: -100%; }
+      40%, 100% { left: 160%; }
+    }
+
+    @keyframes qrLaserScan {
+      0% { top: -10%; opacity: 0; }
+      15% { opacity: 1; }
+      85% { opacity: 1; }
+      100% { top: 110%; opacity: 0; }
+    }
+
+    .spot-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--spot-accent, #EA580C);
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 3px 9px;
+      border-radius: 999px;
+      width: fit-content;
+      margin-bottom: 4px;
+    }
+
+    .spot-title {
+      font-size: clamp(16px, 1.9vw, 21px);
+      font-weight: 900;
+      line-height: 1.15;
+      margin: 4px 0;
+      color: #FFF;
+      letter-spacing: -0.3px;
+    }
+
+    .spot-title .highlight {
+      color: var(--spot-accent, #EA580C);
+    }
+
+    .spot-desc {
+      font-size: clamp(11px, 1.05vw, 12px);
+      line-height: 1.4;
+      color: #CBD5E1;
+      margin-bottom: 6px;
+      max-width: 95%;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .spot-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: auto;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .spot-price-box {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .price-prefix {
+      font-size: 9px;
+      text-transform: uppercase;
+      color: #94A3B8;
+      letter-spacing: 0.5px;
+    }
+
+    .price-value {
+      font-size: clamp(16px, 1.9vw, 20px);
+      font-weight: 900;
+      color: var(--spot-accent, #EA580C);
+      letter-spacing: -0.5px;
+      line-height: 1.1;
+    }
+
+    .price-sub {
+      font-size: 9px;
+      color: #94A3B8;
+      margin-top: 2px;
+    }
+
+    .spot-qr-card {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(0, 0, 0, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 5px 8px;
+      border-radius: 8px;
+    }
+
+    .qr-code-box {
+      background: #FFF;
+      padding: 2px;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .qr-code-box::after {
+      content: '';
+      position: absolute;
+      top: -20%;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: var(--spot-accent, #EA580C);
+      animation: qrLaserScan 2.2s ease-in-out infinite;
+    }
+
+    .qr-text {
+      display: flex;
+      flex-direction: column;
+      text-align: left;
+    }
+
+    .qr-text strong {
+      font-size: 10px;
+      color: #F1F5F9;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+
+    .qr-text span {
+      font-size: 8.5px;
+      color: #94A3B8;
+    }
+
+    .tv-bottom-bar {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      background: rgba(15, 23, 42, 0.85);
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .spot-progress-container {
+      width: 100%;
+      height: 3px;
+      background: rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+    }
+
+    .spot-progress-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--primary);
+      transition: width 0.1s linear;
+    }
+
+    .spot-dots {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 0;
+    }
+
+    .spot-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.25);
+      border: none;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      padding: 0;
+    }
+
+    .spot-dot.active {
+      background: var(--primary);
+      width: 18px;
+      border-radius: 4px;
+    }
+
+    /* Zona Lateral: Clima / Relógio / Destaques Rotativos */
+    .screen-side-zone {
+      background: #0B132B;
+      border-left: 2px solid var(--border);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .side-widget {
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 8px;
+      padding: 8px 10px;
+      transition: border-color 0.3s ease;
+    }
+
+    .side-widget-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 3px;
+    }
+
+    .side-widget-title {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--primary);
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .weather-icon-live {
+      font-size: 15px;
+      display: inline-block;
+      animation: weatherBob 3s ease-in-out infinite;
+    }
+
+    @keyframes weatherBob {
+
+      0%,
+      100% {
+        transform: translateY(0);
+      }
+
+      50% {
+        transform: translateY(-3px);
+      }
+    }
+
+    .weather-city {
+      font-size: 11px;
+      font-weight: 600;
+      color: #94A3B8;
+    }
+
+    .weather-temp-row {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      margin: 2px 0;
+    }
+
+    .weather-temp {
+      font-size: 19px;
+      font-weight: 900;
+      color: #F8FAFC;
+      letter-spacing: -0.5px;
+    }
+
+    .weather-desc {
+      font-size: 10px;
+      color: #CBD5E1;
+      font-weight: 500;
+    }
+
+    .weather-details {
+      font-size: 9px;
+      color: #64748B;
+    }
+
+    .clock-sync-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 8.5px;
+      color: #10B981;
+      font-weight: 700;
+    }
+
+    .sync-pulse {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #10B981;
+      display: inline-block;
+    }
+
+    .live-clock-display {
+      font-size: clamp(17px, 1.8vw, 21px);
+      font-weight: 900;
+      font-family: 'Courier New', Courier, monospace;
+      letter-spacing: 1px;
+      color: #F8FAFC;
+    }
+
+    .live-date-display {
+      font-size: 9.5px;
+      color: #94A3B8;
+      font-weight: 500;
+      margin-top: 1px;
+    }
+
+    .clock-footer-note {
+      font-size: 8.5px;
+      color: #64748B;
+      margin-top: 2px;
+    }
+
+    .dynamic-content-box {
+      font-size: 10.5px;
+      min-height: 44px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      transition: opacity 0.3s ease;
+    }
+
+    .dynamic-counter {
+      font-size: 8.5px;
+      color: #64748B;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 1px 4px;
+      border-radius: 3px;
+    }
+
+    /* Rodapé: Ticker Marquee Contínuo */
+    .screen-bottom-ticker {
+      grid-column: 1 / -1;
+      background: #070D1D;
+      border-top: 2px solid var(--border);
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+
+    .ticker-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--primary);
+      color: #FFF;
+      font-weight: 800;
+      font-size: 9.5px;
+      letter-spacing: 0.5px;
+      padding: 3px 8px;
+      border-radius: 4px;
+      flex-shrink: 0;
+      z-index: 2;
+    }
+
+    .ticker-marquee-wrapper {
+      overflow: hidden;
+      flex: 1;
+      position: relative;
+      mask-image: linear-gradient(to right, transparent, black 16px, black calc(100% - 16px), transparent);
+      -webkit-mask-image: linear-gradient(to right, transparent, black 16px, black calc(100% - 16px), transparent);
+    }
+
+    .ticker-marquee-track {
+      display: inline-flex;
+      align-items: center;
+      gap: 16px;
+      white-space: nowrap;
+      animation: tvTickerScroll 42s linear infinite;
+      will-change: transform;
+    }
+
+    .ticker-marquee-track:hover {
+      animation-play-state: paused;
+    }
+
+    @keyframes tvTickerScroll {
+      0% {
+        transform: translateX(0);
+      }
+
+      100% {
+        transform: translateX(-50%);
+      }
+    }
+
+    .ticker-item {
+      color: #CBD5E1;
+      font-size: 11px;
+    }
+
+    .ticker-item strong {
+      color: #F8FAFC;
+      font-weight: 700;
+    }
+
+    .ticker-sep {
+      color: var(--primary);
+      font-weight: 900;
+      opacity: 0.8;
+      font-size: 10px;
+    }
+
+    /* Trust / Diferenciais Rápidos */
+    .trust-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 20px;
+      padding: 40px 0;
+      margin-top: 30px;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .trust-item {
+      text-align: center;
+    }
+
+    .trust-item .icon {
+      font-size: 28px;
+      color: var(--primary);
+      margin-bottom: 8px;
+    }
+
+    .trust-item h4 {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .trust-item p {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    /* Seções Gerais */
+    section {
+      padding: 90px 0;
+      position: relative;
+    }
+
+    .section-header {
+      text-align: center;
+      max-width: 680px;
+      margin: 0 auto 56px;
+    }
+
+    .section-header h2 {
+      font-size: clamp(28px, 3.8vw, 42px);
+      font-weight: 800;
+      letter-spacing: -0.8px;
+      margin-bottom: 16px;
+    }
+
+    .section-header p {
+      font-size: 16px;
+      color: var(--text-muted);
+    }
+
+    /* Cards de Soluções / Segmentos */
+    .solutions-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 24px;
+    }
+
+    .solution-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 30px;
+      transition: all 0.3s ease;
+      position: relative;
+    }
+
+    .solution-card:hover {
+      background: var(--bg-card-hover);
+      border-color: rgba(234, 88, 12, 0.4);
+      transform: translateY(-4px);
+    }
+
+    .solution-icon {
+      width: 52px;
+      height: 52px;
+      background: rgba(234, 88, 12, 0.1);
+      border: 1px solid rgba(234, 88, 12, 0.2);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      margin-bottom: 20px;
+    }
+
+    .solution-card h3 {
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+
+    .solution-card p {
+      color: var(--text-muted);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    /* Recursos Grid */
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 28px;
+    }
+
+    .feature-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 32px;
+      display: flex;
+      gap: 20px;
+    }
+
+    .feature-icon-box {
+      flex-shrink: 0;
+      width: 48px;
+      height: 48px;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      color: var(--accent);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+    }
+
+    .feature-card h3 {
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .feature-card p {
+      font-size: 14px;
+      color: var(--text-muted);
+      line-height: 1.55;
+    }
+
+    /* Como Funciona */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 30px;
+      position: relative;
+    }
+
+    .step-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 36px 28px;
+      text-align: center;
+      position: relative;
+    }
+
+    .step-number {
+      width: 44px;
+      height: 44px;
+      background: var(--primary);
+      color: #FFF;
+      font-weight: 800;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      margin: 0 auto 20px;
+      box-shadow: 0 0 20px var(--primary-glow);
+    }
+
+    .step-card h3 {
+      font-size: 19px;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+
+    .step-card p {
+      font-size: 14px;
+      color: var(--text-muted);
+    }
+
+    /* Preços e Planos */
+    .pricing-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 40px;
+    }
+
+    .pricing-toggle button {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 8px 18px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .pricing-toggle button.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #FFF;
+    }
+
+    .pricing-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 24px;
+      align-items: stretch;
+    }
+
+    .pricing-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 32px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: all 0.25s;
+      position: relative;
+    }
+
+    .pricing-card.featured {
+      border-color: var(--primary);
+      box-shadow: 0 10px 40px var(--primary-glow);
+    }
+
+    .pricing-card.featured::before {
+      content: "Mais Escolhido";
+      position: absolute;
+      top: -12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--primary);
+      color: #FFF;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 4px 12px;
+      border-radius: 9999px;
+    }
+
+    .pricing-card h3 {
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .pricing-card .price {
+      font-size: 36px;
+      font-weight: 800;
+      color: #FFF;
+      margin: 16px 0;
+    }
+
+    .pricing-card .price span {
+      font-size: 14px;
+      color: var(--text-muted);
+      font-weight: 400;
+    }
+
+    .pricing-card ul {
+      list-style: none;
+      margin: 20px 0 28px;
+    }
+
+    .pricing-card ul li {
+      font-size: 14px;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pricing-card ul li::before {
+      content: "✓";
+      color: var(--primary);
+      font-weight: 700;
+    }
+
+    .pricing-tail {
+      margin-top: 30px;
+    }
+
+    /* FAQ */
+    .faq-list {
+      max-width: 800px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .faq-item {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 26px;
+      cursor: pointer;
+    }
+
+    .faq-item summary {
+      font-weight: 700;
+      font-size: 17px;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .faq-item summary::after {
+      content: "+";
+      font-size: 22px;
+      color: var(--primary);
+    }
+
+    .faq-item[open] summary::after {
+      content: "−";
+    }
+
+    .faq-item p {
+      margin-top: 14px;
+      color: var(--text-muted);
+      font-size: 15px;
+      line-height: 1.6;
+    }
+
+    /* CTA Banner */
+    .cta-banner {
+      background: linear-gradient(135deg, #1A2844 0%, #111C33 100%);
+      border: 1px solid var(--border-light);
+      border-radius: 20px;
+      padding: 60px 40px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .cta-banner h2 {
+      font-size: clamp(28px, 4vw, 42px);
+      font-weight: 800;
+      margin-bottom: 16px;
+    }
+
+    .cta-banner p {
+      font-size: 18px;
+      color: var(--text-muted);
+      max-width: 600px;
+      margin: 0 auto 32px;
+    }
+
+    /* Footer */
+    footer {
+      background: #070B14;
+      border-top: 1px solid var(--border);
+      padding: 70px 0 30px;
+    }
+
+    .footer-grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr 1fr 1.5fr;
+      gap: 40px;
+      margin-bottom: 50px;
+    }
+
+    .footer-brand p {
+      color: var(--text-muted);
+      font-size: 14px;
+      margin-top: 16px;
+      max-width: 320px;
+    }
+
+    .footer-col h4 {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 20px;
+      color: #FFF;
+    }
+
+    .footer-col ul {
+      list-style: none;
+    }
+
+    .footer-col ul li {
+      margin-bottom: 12px;
+    }
+
+    .footer-col ul li a {
+      font-size: 14px;
+      color: var(--text-muted);
+      transition: color 0.2s;
+    }
+
+    .footer-col ul li a:hover {
+      color: #FFF;
+    }
+
+    .footer-bottom {
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      padding-top: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      color: #64748B;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    /* Mobile Menu */
+    .mobile-menu-btn {
+      display: none;
+      background: none;
+      border: none;
+      color: var(--text);
+      font-size: 24px;
+      cursor: pointer;
+    }
+
+    .mobile-drawer {
+      display: none;
+      position: fixed;
+      top: 76px;
+      left: 0;
+      right: 0;
+      background: #0B1120;
+      border-bottom: 1px solid var(--border);
+      padding: 20px 24px;
+      flex-direction: column;
+      gap: 16px;
+      z-index: 999;
+    }
+
+    .mobile-drawer.open {
+      display: flex;
+    }
+
+    .mobile-drawer a {
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--text-muted);
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    /* Estilos da Seção de Rede de Pontos & Anuncie */
+    .spots-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+      gap: 22px;
+      margin-bottom: 40px;
+    }
+
+    .spot-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: all 0.25s ease;
+      position: relative;
+    }
+
+    .spot-card:hover {
+      border-color: rgba(234, 88, 12, 0.5);
+      background: var(--bg-card-hover);
+      transform: translateY(-4px);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+    }
+
+    .spot-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 14px;
+    }
+
+    .spot-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      padding: 4px 10px;
+      border-radius: 9999px;
+      background: rgba(34, 197, 94, 0.15);
+      color: #4ADE80;
+      border: 1px solid rgba(34, 197, 94, 0.3);
+    }
+
+    .spot-icon {
+      font-size: 32px;
+      line-height: 1;
+    }
+
+    .spot-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: #FFF;
+      margin-bottom: 6px;
+    }
+
+    .spot-location {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .spot-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding: 12px;
+      background: rgba(11, 17, 32, 0.7);
+      border-radius: 8px;
+      margin-bottom: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.04);
+    }
+
+    .spot-stat-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      font-weight: 600;
+    }
+
+    .spot-stat-val {
+      font-size: 15px;
+      font-weight: 800;
+      color: #FB923C;
+      margin-top: 2px;
+    }
+
+
+    /* Box de Upload do Anunciante */
+    .upload-cta-card {
+      background: linear-gradient(135deg, rgba(234, 88, 12, 0.12) 0%, rgba(56, 189, 248, 0.08) 100%);
+      border: 1px dashed rgba(234, 88, 12, 0.4);
+      border-radius: 16px;
+      padding: 32px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      margin-top: 30px;
+    }
+
+    /* Responsividade */
+    @media (max-width: 900px) {
+      .trust-strip {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .steps-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .footer-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .screen-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .screen-side-zone {
+        display: none;
+      }
+    }
+
+    @media (max-width: 768px) {
+      .nav-links {
+        display: none;
+      }
+
+      .mobile-menu-btn {
+        display: block;
+      }
+
+      .trust-strip {
+        grid-template-columns: 1fr;
+      }
+
+      .footer-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .hero {
+        padding: 120px 0 50px;
+      }
+
+      .nav-actions .btn-whatsapp {
+        display: none;
+      }
+
+      .screen-mockup {
+        aspect-ratio: auto;
+        border-width: 8px;
+        border-radius: 14px;
+      }
+
+      .screen-grid {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto auto auto;
+      }
+
+      .screen-side-zone {
+        border-left: none;
+        border-top: 2px solid var(--border);
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        padding: 10px;
+      }
+
+      .tv-slide {
+        min-height: 240px;
+        padding: 34px 16px 26px;
+      }
+
+      .spot-main-layout {
+        grid-template-columns: 1fr auto;
+        gap: 10px;
+      }
+
+      .spot-creative-frame {
+        max-width: 140px;
+      }
+
+      .spot-floating-chip {
+        display: none;
+      }
+
+      .tv-dynamic-widget {
+        grid-column: 1 / -1;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .screen-side-zone {
+        grid-template-columns: 1fr;
+      }
+
+      .spot-main-layout {
+        grid-template-columns: 1fr;
+      }
+
+      .spot-creative-col {
+        display: none;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- Navegação Superior -->
+  <nav>
+    <div class="container nav-inner">
+      <a href="/" class="brand">
+        <img src="/assets/arco/logo.png" alt="Arco Tech Logo">
+        <div class="brand-title">Arco <span>Indoor</span></div>
+      </a>
+      <div class="nav-links">
+        <a href="#solucoes">Soluções</a>
+        <a href="#formatos-metricas">Formatos</a>
+        <a href="#recursos">Recursos</a>
+        <a href="#como-funciona">Como Funciona</a>
+        <a href="#precos">Planos</a>
+        <a href="#faq">Dúvidas</a>
+      </div>
+      <div class="nav-actions">
+        <a href="/r/iOKCl8B1RzU3uMOFvJ0OsA" class="btn"
+          style="background: rgba(234, 88, 12, 0.15); border: 1px solid rgba(234, 88, 12, 0.4); color: #FB923C; padding: 8px 14px; font-size: 13px; font-weight: 600;">
+          📤 Enviar Mídia
+        </a>
+        <a href="https://wa.me/5547997026699?text=Ol%C3%A1!%20Gostaria%20de%20anunciar%20na%20rede%20Arco%20Indoor"
+          target="_blank" class="btn btn-whatsapp" style="padding: 8px 16px; font-size: 13px;">
+          WhatsApp
+        </a>
+        <a href="/app" class="btn btn-primary" style="padding: 8px 18px; font-size: 13px;">
+          Acessar Painel
+        </a>
+        <button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Abrir Menu">☰</button>
+      </div>
+    </div>
+    <div class="mobile-drawer" id="mobileDrawer">
+      <a href="#anuncie" onclick="toggleMobileMenu()" style="color: #FB923C; font-weight: 700;">📺 Rede de Telas &
+        Anuncie</a>
+      <a href="#formatos-metricas" onclick="toggleMobileMenu()">Formatos & Métricas de Anúncio</a>
+      <a href="/r/iOKCl8B1RzU3uMOFvJ0OsA" style="color: #38BDF8; font-weight: 600;">📤 Enviar Mídia do Anunciante</a>
+      <a href="#solucoes" onclick="toggleMobileMenu()">Soluções</a>
+      <a href="#recursos" onclick="toggleMobileMenu()">Recursos</a>
+      <a href="#como-funciona" onclick="toggleMobileMenu()">Como Funciona</a>
+      <a href="#precos" onclick="toggleMobileMenu()">Planos Sistema</a>
+      <a href="#faq" onclick="toggleMobileMenu()">Dúvidas</a>
+      <a href="https://wa.me/5547997026699?text=Ol%C3%A1!%20Gostaria%20de%20anunciar%20na%20rede%20Arco%20Indoor"
+        target="_blank" style="color: #22C55E; font-weight: 700;">Falar no WhatsApp: (47) 99702-6699</a>
+    </div>
+  </nav>
+
+  <!-- Hero Section -->
+  <header class="hero">
+    <div class="container hero-content">
+      <div class="badge">
+        <span class="badge-dot"></span>
+        Sinalização Digital Inteligente & TV Corporativa
+      </div>
+      <h1>
+        Transforme suas Telas em <span class="gradient">Canais Poderosos de Vendas e Comunicação</span>
+      </h1>
+      <p>
+        Gerencie TVs em lojas, academias, clínicas, restaurantes e escritórios a partir de uma plataforma em nuvem
+        segura, com suporte a múltiplas zonas, notícias ao vivo e operação 100% offline.
+      </p>
+      <div class="hero-btns">
+        <a href="https://wa.me/5547997026699?text=Ol%C3%A1!%20Quero%20uma%20demonstra%C3%A7%C3%A3o%20do%20Arco%20Indoor"
+          target="_blank" class="btn btn-outline" style="padding: 14px 28px; font-size: 16px;">
+          Falar com um Especialista
+        </a>
+      </div>
+
+      <!-- Mockup de TV Interativo com Simulação Mídia Indoor Real -->
+      <div class="screen-mockup" id="tvMockup">
+        <!-- Reflexo de Tela Real -->
+        <div class="screen-glare"></div>
+
+        <div class="screen-grid">
+          <!-- Zona Principal: Spots Comerciais Rotativos (Padrão 15s) -->
+          <div class="screen-main-zone">
+            <!-- HUD Top Bar do Player -->
+            <div class="tv-hud-top">
+              <div class="tv-live-badge">
+                <span class="live-dot"></span>
+                <span>AO VIVO</span>
+                <span class="tv-hud-sep">•</span>
+                <span class="tv-hud-channel">CANAL 01</span>
+              </div>
+              <div class="tv-spot-indicator">
+                <span class="spot-tag">SPOT 15s</span>
+                <span class="spot-counter" id="tvSpotCounter">1 / 5</span>
+              </div>
+            </div>
+
+            <!-- Container de Slides de Anúncios -->
+            <div class="tv-slides-wrapper" id="tvSlidesWrapper">
+
+              <!-- Slide 1: Gastronomia / Burger Artesanal -->
+              <div class="tv-slide active" data-spot="0"
+                style="--spot-accent: #EA580C; --spot-accent-glow: rgba(234, 88, 12, 0.4); --spot-bg-img: url('assets/spots/spot-burger.webp');">
+                <div class="tv-slide-backdrop"></div>
+                <div class="tv-slide-content">
+                  <div class="spot-main-layout">
+                    <div class="spot-info-col">
+                      <div class="spot-pill"><span class="pill-icon">🍔</span> GASTRONOMIA & DELIVERY</div>
+                      <div class="spot-title">SMASH BURGER <span class="highlight">DUPLO</span></div>
+                      <p class="spot-desc">2x Blend Angus 160g no brioche tostado, queijo cheddar inglês derretido, bacon crocante e maionese artesanal.</p>
+                      <div class="spot-badges-row">
+                        <span class="spot-mini-tag">🔥 Mais Vendido</span>
+                        <span class="spot-mini-tag">🍟 Fritas Inclusas</span>
+                        <span class="spot-mini-tag">⚡ 12min</span>
+                      </div>
+                    </div>
+                    <div class="spot-creative-col">
+                      <div class="spot-creative-frame">
+                        <img src="assets/spots/spot-burger.gif" alt="Smash Burger Artesanal" class="spot-creative-img" loading="eager" />
+                        <div class="spot-floating-chip">OFERTA DO DIA</div>
+                        <div class="spot-scan-line"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="spot-footer">
+                    <div class="spot-price-box">
+                      <span class="price-prefix">Por apenas</span>
+                      <span class="price-value">R$ 32,90</span>
+                      <span class="price-sub">+ Fritas Rústicas Inclusas</span>
+                    </div>
+                    <div class="spot-qr-card">
+                      <div class="qr-code-box">
+                        <svg viewBox="0 0 36 36" class="qr-svg" width="38" height="38">
+                          <rect width="36" height="36" fill="#FFF" rx="3" />
+                          <rect x="3" y="3" width="9" height="9" fill="#000" />
+                          <rect x="5" y="5" width="5" height="5" fill="#FFF" />
+                          <rect x="6" y="6" width="3" height="3" fill="#000" />
+                          <rect x="24" y="3" width="9" height="9" fill="#000" />
+                          <rect x="26" y="5" width="5" height="5" fill="#FFF" />
+                          <rect x="27" y="6" width="3" height="3" fill="#000" />
+                          <rect x="3" y="24" width="9" height="9" fill="#000" />
+                          <rect x="5" y="26" width="5" height="5" fill="#FFF" />
+                          <rect x="6" y="27" width="3" height="3" fill="#000" />
+                          <rect x="15" y="4" width="4" height="6" fill="#000" />
+                          <rect x="15" y="15" width="7" height="7" fill="#EA580C" />
+                          <rect x="25" y="16" width="6" height="4" fill="#000" />
+                          <rect x="17" y="26" width="5" height="5" fill="#000" />
+                          <rect x="26" y="26" width="4" height="4" fill="#000" />
+                        </svg>
+                      </div>
+                      <div class="qr-text">
+                        <strong>Peça pelo WhatsApp</strong>
+                        <span>Aponte a câmera</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Slide 2: Academia & Fitness -->
+              <div class="tv-slide" data-spot="1"
+                style="--spot-accent: #10B981; --spot-accent-glow: rgba(16, 185, 129, 0.4); --spot-bg-img: url('assets/spots/spot-fitness.webp');">
+                <div class="tv-slide-backdrop"></div>
+                <div class="tv-slide-content">
+                  <div class="spot-main-layout">
+                    <div class="spot-info-col">
+                      <div class="spot-pill" style="color: #34D399; border-color: rgba(52, 211, 153, 0.3);"><span class="pill-icon">💪</span> FITNESS & SAÚDE</div>
+                      <div class="spot-title">PLANO VIP <span class="highlight" style="color: #34D399;">50% OFF</span></div>
+                      <p class="spot-desc">Acesso total a musculação livre, natação semi-olímpica, spinning e treinos funcionais com professores.</p>
+                      <div class="spot-badges-row">
+                        <span class="spot-mini-tag">⚡ Matrícula Grátis</span>
+                        <span class="spot-mini-tag">🏊 Piscina</span>
+                        <span class="spot-mini-tag">🏆 7 Dias Free</span>
+                      </div>
+                    </div>
+                    <div class="spot-creative-col">
+                      <div class="spot-creative-frame">
+                        <img src="assets/spots/spot-fitness.gif" alt="Academia e Treino Fitness" class="spot-creative-img" loading="eager" />
+                        <div class="spot-floating-chip" style="background: #10B981;">50% OFF</div>
+                        <div class="spot-scan-line"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="spot-footer">
+                    <div class="spot-price-box">
+                      <span class="price-prefix">A partir de</span>
+                      <span class="price-value" style="color: #34D399;">R$ 89,90<small style="font-size: 11px; font-weight: 400; color: #94A3B8;">/mês</small></span>
+                      <span class="price-sub">Matrícula Grátis nesta semana</span>
+                    </div>
+                    <div class="spot-qr-card">
+                      <div class="qr-code-box">
+                        <svg viewBox="0 0 36 36" class="qr-svg" width="38" height="38">
+                          <rect width="36" height="36" fill="#FFF" rx="3" />
+                          <rect x="3" y="3" width="9" height="9" fill="#000" />
+                          <rect x="5" y="5" width="5" height="5" fill="#FFF" />
+                          <rect x="6" y="6" width="3" height="3" fill="#000" />
+                          <rect x="24" y="3" width="9" height="9" fill="#000" />
+                          <rect x="26" y="5" width="5" height="5" fill="#FFF" />
+                          <rect x="27" y="6" width="3" height="3" fill="#000" />
+                          <rect x="3" y="24" width="9" height="9" fill="#000" />
+                          <rect x="5" y="26" width="5" height="5" fill="#FFF" />
+                          <rect x="6" y="27" width="3" height="3" fill="#000" />
+                          <rect x="15" y="4" width="4" height="6" fill="#000" />
+                          <rect x="15" y="15" width="7" height="7" fill="#10B981" />
+                          <rect x="25" y="16" width="6" height="4" fill="#000" />
+                          <rect x="17" y="26" width="5" height="5" fill="#000" />
+                          <rect x="26" y="26" width="4" height="4" fill="#000" />
+                        </svg>
+                      </div>
+                      <div class="qr-text">
+                        <strong>Ganhe 1 Free Pass</strong>
+                        <span>Aponte e agende</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Slide 3: Barbearia & Estilo -->
+              <div class="tv-slide" data-spot="2"
+                style="--spot-accent: #F59E0B; --spot-accent-glow: rgba(245, 158, 11, 0.4); --spot-bg-img: url('assets/spots/spot-barber.webp');">
+                <div class="tv-slide-backdrop"></div>
+                <div class="tv-slide-content">
+                  <div class="spot-main-layout">
+                    <div class="spot-info-col">
+                      <div class="spot-pill" style="color: #FBBF24; border-color: rgba(251, 191, 36, 0.3);"><span class="pill-icon">💈</span> CUIDADO MASCULINO</div>
+                      <div class="spot-title">CORTE & <span class="highlight" style="color: #FBBF24;">BARBOTERAPIA</span></div>
+                      <p class="spot-desc">Toalha quente com óleos essenciais, massagem facial revitalizante, chopp artesanal cortesia e sinuca.</p>
+                      <div class="spot-badges-row">
+                        <span class="spot-mini-tag">🍺 Chopp Free</span>
+                        <span class="spot-mini-tag">🎱 Lounge VIP</span>
+                        <span class="spot-mini-tag">✂️ Mestres Barbeiros</span>
+                      </div>
+                    </div>
+                    <div class="spot-creative-col">
+                      <div class="spot-creative-frame">
+                        <img src="assets/spots/spot-barber.gif" alt="Barbearia e Barboterapia VIP" class="spot-creative-img" loading="eager" />
+                        <div class="spot-floating-chip" style="background: #F59E0B;">COMBO VIP</div>
+                        <div class="spot-scan-line"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="spot-footer">
+                    <div class="spot-price-box">
+                      <span class="price-prefix">Combo especial</span>
+                      <span class="price-value" style="color: #FBBF24;">R$ 65,00</span>
+                      <span class="price-sub">Chopp Artesanal incluso 🍺</span>
+                    </div>
+                    <div class="spot-qr-card">
+                      <div class="qr-code-box">
+                        <svg viewBox="0 0 36 36" class="qr-svg" width="38" height="38">
+                          <rect width="36" height="36" fill="#FFF" rx="3" />
+                          <rect x="3" y="3" width="9" height="9" fill="#000" />
+                          <rect x="5" y="5" width="5" height="5" fill="#FFF" />
+                          <rect x="6" y="6" width="3" height="3" fill="#000" />
+                          <rect x="24" y="3" width="9" height="9" fill="#000" />
+                          <rect x="26" y="5" width="5" height="5" fill="#FFF" />
+                          <rect x="27" y="6" width="3" height="3" fill="#000" />
+                          <rect x="3" y="24" width="9" height="9" fill="#000" />
+                          <rect x="5" y="26" width="5" height="5" fill="#FFF" />
+                          <rect x="6" y="27" width="3" height="3" fill="#000" />
+                          <rect x="15" y="4" width="4" height="6" fill="#000" />
+                          <rect x="15" y="15" width="7" height="7" fill="#F59E0B" />
+                          <rect x="25" y="16" width="6" height="4" fill="#000" />
+                          <rect x="17" y="26" width="5" height="5" fill="#000" />
+                          <rect x="26" y="26" width="4" height="4" fill="#000" />
+                        </svg>
+                      </div>
+                      <div class="qr-text">
+                        <strong>Agendamento Rápido</strong>
+                        <span>Direto no WhatsApp</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Slide 4: Odontologia & Saúde -->
+              <div class="tv-slide" data-spot="3"
+                style="--spot-accent: #06B6D4; --spot-accent-glow: rgba(6, 182, 212, 0.4); --spot-bg-img: url('assets/spots/spot-dental.webp');">
+                <div class="tv-slide-backdrop"></div>
+                <div class="tv-slide-content">
+                  <div class="spot-main-layout">
+                    <div class="spot-info-col">
+                      <div class="spot-pill" style="color: #38BDF8; border-color: rgba(56, 189, 248, 0.3);"><span class="pill-icon">✨</span> ESTÉTICA & SAÚDE</div>
+                      <div class="spot-title">ALINHADORES <span class="highlight" style="color: #38BDF8;">INVISÍVEIS</span></div>
+                      <p class="spot-desc">Tecnologia com escaneamento intraoral 3D sem moldes. Sorriso reto com máxima discrição e rapidez.</p>
+                      <div class="spot-badges-row">
+                        <span class="spot-mini-tag">🔬 Scanner 3D</span>
+                        <span class="spot-mini-tag">🦷 Sem Braquetes</span>
+                        <span class="spot-mini-tag">⚡ Digital</span>
+                      </div>
+                    </div>
+                    <div class="spot-creative-col">
+                      <div class="spot-creative-frame">
+                        <img src="assets/spots/spot-dental.gif" alt="Alinhadores Invisíveis e Estética" class="spot-creative-img" loading="eager" />
+                        <div class="spot-floating-chip" style="background: #06B6D4;">SCANNER 3D</div>
+                        <div class="spot-scan-line"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="spot-footer">
+                    <div class="spot-price-box">
+                      <span class="price-prefix">Condição especial</span>
+                      <span class="price-value" style="color: #38BDF8;">12x S/ Juros</span>
+                      <span class="price-sub">Avaliação 3D sem custo</span>
+                    </div>
+                    <div class="spot-qr-card">
+                      <div class="qr-code-box">
+                        <svg viewBox="0 0 36 36" class="qr-svg" width="38" height="38">
+                          <rect width="36" height="36" fill="#FFF" rx="3" />
+                          <rect x="3" y="3" width="9" height="9" fill="#000" />
+                          <rect x="5" y="5" width="5" height="5" fill="#FFF" />
+                          <rect x="6" y="6" width="3" height="3" fill="#000" />
+                          <rect x="24" y="3" width="9" height="9" fill="#000" />
+                          <rect x="26" y="5" width="5" height="5" fill="#FFF" />
+                          <rect x="27" y="6" width="3" height="3" fill="#000" />
+                          <rect x="3" y="24" width="9" height="9" fill="#000" />
+                          <rect x="5" y="26" width="5" height="5" fill="#FFF" />
+                          <rect x="6" y="27" width="3" height="3" fill="#000" />
+                          <rect x="15" y="4" width="4" height="6" fill="#000" />
+                          <rect x="15" y="15" width="7" height="7" fill="#06B6D4" />
+                          <rect x="25" y="16" width="6" height="4" fill="#000" />
+                          <rect x="17" y="26" width="5" height="5" fill="#000" />
+                          <rect x="26" y="26" width="4" height="4" fill="#000" />
+                        </svg>
+                      </div>
+                      <div class="qr-text">
+                        <strong>Agende Avaliação</strong>
+                        <span>Scanner 3D incluso</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Slide 5: Mídia Indoor Arco (Anuncie Aqui / Sua Empresa Nesta Tela) -->
+              <div class="tv-slide" data-spot="4"
+                style="--spot-accent: #F97316; --spot-accent-glow: rgba(249, 115, 22, 0.45); --spot-bg-img: url('assets/spots/spot-anuncie.webp');">
+                <div class="tv-slide-backdrop"></div>
+                <div class="tv-slide-content">
+                  <div class="spot-main-layout">
+                    <div class="spot-info-col">
+                      <div class="spot-pill"><span class="pill-icon">📢</span> REDE ARCO INDOOR • AUDIÊNCIA GARANTIDA</div>
+                      <div class="spot-title">SUA EMPRESA <span class="highlight">NESTA TELA</span></div>
+                      <p class="spot-desc">Impacte mais de <strong>12.000 clientes qualificados</strong> por mês no momento de compra. Exibição rotativa a cada 2 minutos!</p>
+                      <div class="spot-badges-row">
+                        <span class="spot-mini-tag">⚡ 100% Atenção</span>
+                        <span class="spot-mini-tag">📍 Ponto Estratégico</span>
+                        <span class="spot-mini-tag">📈 +82% Recordação</span>
+                      </div>
+                    </div>
+                    <div class="spot-creative-col">
+                      <div class="spot-creative-frame">
+                        <img src="assets/spots/spot-anuncie.gif" alt="Anúncio Mídia Indoor na TV" class="spot-creative-img" loading="eager" />
+                        <div class="spot-floating-chip" style="background: #EA580C;">ANUNCIE AQUI</div>
+                        <div class="spot-scan-line"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="spot-footer">
+                    <div class="spot-price-box">
+                      <span class="price-prefix">Cota Comercial</span>
+                      <span class="price-value">R$ 100,00<small style="font-size: 11px; font-weight: 400; color: #94A3B8;">/mês</small></span>
+                      <span class="price-sub">Spot 15s • Sem Fidelidade</span>
+                    </div>
+                    <div class="spot-qr-card">
+                      <div class="qr-code-box">
+                        <svg viewBox="0 0 36 36" class="qr-svg" width="38" height="38">
+                          <rect width="36" height="36" fill="#FFF" rx="3" />
+                          <rect x="3" y="3" width="9" height="9" fill="#000" />
+                          <rect x="5" y="5" width="5" height="5" fill="#FFF" />
+                          <rect x="6" y="6" width="3" height="3" fill="#000" />
+                          <rect x="24" y="3" width="9" height="9" fill="#000" />
+                          <rect x="26" y="5" width="5" height="5" fill="#FFF" />
+                          <rect x="27" y="6" width="3" height="3" fill="#000" />
+                          <rect x="3" y="24" width="9" height="9" fill="#000" />
+                          <rect x="5" y="26" width="5" height="5" fill="#FFF" />
+                          <rect x="6" y="27" width="3" height="3" fill="#000" />
+                          <rect x="15" y="4" width="4" height="6" fill="#000" />
+                          <rect x="15" y="15" width="7" height="7" fill="#EA580C" />
+                          <rect x="25" y="16" width="6" height="4" fill="#000" />
+                          <rect x="17" y="26" width="5" height="5" fill="#000" />
+                          <rect x="26" y="26" width="4" height="4" fill="#000" />
+                        </svg>
+                      </div>
+                      <div class="qr-text">
+                        <strong>Reserve Sua Cota</strong>
+                        <span>Ativação Imediata</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- Barra de Progresso e Controles dos Spots -->
+            <div class="tv-bottom-bar">
+              <div class="spot-progress-container">
+                <div class="spot-progress-bar" id="tvSpotProgressBar"></div>
+              </div>
+              <div class="spot-dots" id="tvSpotDots">
+                <button class="spot-dot active" data-index="0" title="Spot 1: Burger Artesanal"></button>
+                <button class="spot-dot" data-index="1" title="Spot 2: Academia FitCorp"></button>
+                <button class="spot-dot" data-index="2" title="Spot 3: Barbearia Retrô"></button>
+                <button class="spot-dot" data-index="3" title="Spot 4: Clínica Odontológica"></button>
+                <button class="spot-dot" data-index="4" title="Spot 5: Anuncie Aqui"></button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Zona Lateral: Clima / Relógio / Destaques Rotativos -->
+          <div class="screen-side-zone">
+            <!-- Widget 1: Clima & Temperatura Dinâmica -->
+            <div class="side-widget tv-weather-widget" id="tvWeatherWidget">
+              <div class="side-widget-header">
+                <span class="side-widget-title">TEMPO & CLIMA</span>
+                <span class="weather-icon-live" id="tvWeatherIcon">⛅</span>
+              </div>
+              <div class="weather-city" id="tvWeatherCity">Blumenau, SC</div>
+              <div class="weather-temp-row">
+                <span class="weather-temp" id="tvWeatherTemp">27°C</span>
+                <span class="weather-desc" id="tvWeatherDesc">Ensolarado</span>
+              </div>
+              <div class="weather-details" id="tvWeatherDetails">
+                <span>Máx 29°C</span> • <span>Mín 19°C</span> • <span>💧 62%</span>
+              </div>
+            </div>
+
+            <!-- Widget 2: Relógio Digital Oficial -->
+            <div class="side-widget tv-clock-widget">
+              <div class="side-widget-header">
+                <span class="side-widget-title">HORÁRIO OFICIAL</span>
+                <span class="clock-sync-badge"><span class="sync-pulse"></span> ONLINE</span>
+              </div>
+              <div class="live-clock-display" id="liveClock">18:00:00</div>
+              <div class="live-date-display" id="liveDate">Sexta-feira, 20 de Novembro</div>
+              <div class="clock-footer-note">Sincronizado via NTP Brasil</div>
+            </div>
+
+            <!-- Widget 3: Card Dinâmico Rotativo (Cotações / Destaque / Dicas) -->
+            <div class="side-widget tv-dynamic-widget">
+              <div class="side-widget-header">
+                <span class="side-widget-title" id="tvDynamicTag">📈 COTAÇÕES</span>
+                <span class="dynamic-counter" id="tvDynamicCounter">1/3</span>
+              </div>
+              <div class="dynamic-content-box" id="tvDynamicContent">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
+                  <span style="color: #94A3B8;">💵 Dólar:</span>
+                  <strong style="color: #10B981;">R$ 5,74 ▲</strong>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                  <span style="color: #94A3B8;">💶 Euro:</span>
+                  <strong style="color: #EF4444;">R$ 6,08 ▼</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Rodapé de Notícias RSS com Marquee Contínuo -->
+          <div class="screen-bottom-ticker">
+            <div class="ticker-badge">
+              <span class="live-dot" style="background: #FFF; width: 6px; height: 6px;"></span>
+              <span>PLANTÃO</span>
+            </div>
+            <div class="ticker-marquee-wrapper">
+              <div class="ticker-marquee-track" id="tvTickerTrack">
+                <span class="ticker-item"><strong>G1 ECONOMIA:</strong> Varejo físico expande investimento em telas de
+                  mídia indoor para reter clientes e aumentar ticket médio.</span>
+                <span class="ticker-sep">•</span>
+                <span class="ticker-item"><strong>MERCADO:</strong> Mídia digital Out-of-Home (DOOH) cresce 28% e
+                  consolida spots de 15 segundos como padrão ouro no Brasil.</span>
+                <span class="ticker-sep">•</span>
+                <span class="ticker-item"><strong>CLIMA:</strong> Final de semana terá sol e temperaturas amenas em
+                  Santa Catarina e capitais do Sul e Sudeste.</span>
+                <span class="ticker-sep">•</span>
+                <span class="ticker-item"><strong>ARCO INDOOR:</strong> Nova atualização traz operação 100% offline e
+                  agendamento instantâneo via nuvem.</span>
+                <span class="ticker-sep">•</span>
+                <span class="ticker-item"><strong>COMUNICAÇÃO:</strong> Pesquisa comprova que anúncios em salas de
+                  espera geram 82% mais recordação do que impressos.</span>
+                <span class="ticker-sep">•</span>
+                <!-- Duplicação para loop contínuo perfeito -->
+                <span class="ticker-item"><strong>G1 ECONOMIA:</strong> Varejo físico expande investimento em telas de
+                  mídia indoor para reter clientes e aumentar ticket médio.</span>
+                <span class="ticker-sep">•</span>
+                <span class="ticker-item"><strong>MERCADO:</strong> Mídia digital Out-of-Home (DOOH) cresce 28% e
+                  consolida spots de 15 segundos como padrão ouro no Brasil.</span>
+                <span class="ticker-sep">•</span>
+                <span class="ticker-item"><strong>CLIMA:</strong> Final de semana terá sol e temperaturas amenas em
+                  Santa Catarina e capitais do Sul e Sudeste.</span>
+                <span class="ticker-sep">•</span>
+                <span class="ticker-item"><strong>ARCO INDOOR:</strong> Nova atualização traz operação 100% offline e
+                  agendamento instantâneo via nuvem.</span>
+                <span class="ticker-sep">•</span>
+                <span class="ticker-item"><strong>COMUNICAÇÃO:</strong> Pesquisa comprova que anúncios em salas de
+                  espera geram 82% mais recordação do que impressos.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="screen-stand"></div>
+      <div class="screen-base"></div>
+
+      <!-- Trust Strip -->
+      <div class="trust-strip">
+        <div class="trust-item">
+          <div class="icon">⚡</div>
+          <h4>Offline First</h4>
+          <p>Reprodução contínua mesmo se a internet oscilar ou cair.</p>
+        </div>
+        <div class="trust-item">
+          <div class="icon">🔲</div>
+          <h4>Multi-Zonas</h4>
+          <p>Divida sua tela em vídeos, banners, notícias RSS e clima.</p>
+        </div>
+        <div class="trust-item">
+          <div class="icon">⏱️</div>
+          <h4>Agendamento Inteligente</h4>
+          <p>Programe conteúdos por horários, dias e datas com precisão.</p>
+        </div>
+        <div class="trust-item">
+          <div class="icon">🇧🇷</div>
+          <h4>Suporte Brasileiro</h4>
+          <p>Atendimento direto e especializado pela Arco Sistemas.</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Segmentos e Soluções -->
+  <section id="solucoes">
+    <div class="container">
+      <div class="section-header">
+        <div class="badge">Para Todo Tipo de Negócio</div>
+        <h2>Soluções Sob Medida Para o Seu Segmento</h2>
+        <p>A tecnologia Arco Indoor se adapta às necessidades do seu espaço para gerar valor desde o primeiro dia.</p>
+      </div>
+
+      <div class="solutions-grid">
+        <div class="solution-card">
+          <div class="solution-icon">🛒</div>
+          <h3>Varejo & Supermercados</h3>
+          <p>Divulgue ofertas relâmpago, encartes digitais, promoções por setor e elimine de vez os custos e o trabalho
+            com cartazes impressos.</p>
+        </div>
+
+        <div class="solution-card">
+          <div class="solution-icon">🏢</div>
+          <h3>TV Corporativa & RH</h3>
+          <p>Conecte seus colaboradores, anuncie aniversariantes do mês, metas da equipe, avisos internos e comunicados
+            institucionais com elegância.</p>
+        </div>
+
+        <div class="solution-card">
+          <div class="solution-icon">🍔</div>
+          <h3>Bares & Restaurantes</h3>
+          <p>Crie menus boards digitais com fotos atrativas de pratos, preços atualizados em tempo real e promoções para
+            horários de almoço ou happy hour.</p>
+        </div>
+
+        <div class="solution-card">
+          <div class="solution-icon">🏥</div>
+          <h3>Clínicas & Consultórios</h3>
+          <p>Torne a sala de espera mais agradável e informativa com dicas de saúde, notícias ao vivo, orientações aos
+            pacientes e chamadas.</p>
+        </div>
+
+        <div class="solution-card">
+          <div class="solution-icon">🏋️</div>
+          <h3>Academias & Studios</h3>
+          <p>Exiba a grade de aulas coletivas, recordes dos alunos, orientações de treino e campanhas de novos planos de
+            forma dinâmica.</p>
+        </div>
+
+        <div class="solution-card">
+          <div class="solution-icon">🏡</div>
+          <h3>Imobiliárias & Condomínios</h3>
+          <p>Apresente imóveis em destaque nas vitrines ou transmita avisos de assembleias e comunicados aos moradores
+            nos elevadores.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Seção: Anuncie em Nossas Telas / Rede de Pontos Físicos -->
+  <section id="anuncie"
+    style="background: radial-gradient(circle at 50% 0%, rgba(234, 88, 12, 0.08) 0%, rgba(11, 17, 32, 1) 70%); border-top: 1px solid var(--border); padding: 90px 0;">
+    <div class="container">
+      <div class="section-header">
+        <div class="badge" style="background: rgba(234, 88, 12, 0.15); border-color: rgba(234, 88, 12, 0.4);">
+          Publicidade Digital Out-of-Home (DOOH)
+        </div>
+        <h2>Anuncie Sua Marca na Rede de Telas Arco Indoor</h2>
+        <p>Coloque sua empresa diante de milhares de pessoas qualificadas todos os dias nos estabelecimentos de maior
+          fluxo e retenção da região.</p>
+      </div>
+
+
+      <!-- 2.5. Inteligência de Mídia Indoor: Formatos & Grade de Programação -->
+      <div id="formatos-metricas" style="margin-top: 60px;">
+        <div style="text-align: center; margin-bottom: 40px;">
+          <div class="badge"
+            style="background: rgba(234, 88, 12, 0.15); border-color: rgba(234, 88, 12, 0.3); color: #FB923C;">
+            Inteligência & Métricas DOOH
+          </div>
+          <h3 style="font-size: 32px; font-weight: 800; color: #FFF; margin-top: 10px; margin-bottom: 12px;">
+            Tempo de Anúncio Padrão & Grade de Looping
+          </h3>
+          <p style="font-size: 16px; color: var(--text-muted); max-width: 680px; margin: 0 auto; line-height: 1.6;">
+            A ciência por trás do padrão de 15 segundos e da alta frequência de repetição que maximizam a retenção e as
+            vendas da sua empresa.
+          </p>
+        </div>
+
+        <!-- Bloco 1: Duração do Spot com Mockup Realista -->
+        <div
+          style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 36px; align-items: center; background: rgba(15, 23, 42, 0.65); border: 1px solid var(--border); border-radius: 20px; padding: 36px; margin-bottom: 36px; backdrop-filter: blur(10px);">
+          <div>
+            <div
+              style="display: inline-flex; align-items: center; gap: 8px; background: rgba(234, 88, 12, 0.12); border: 1px solid rgba(234, 88, 12, 0.3); border-radius: 9999px; padding: 6px 14px; font-size: 12px; font-weight: 700; color: #FB923C; margin-bottom: 16px; text-transform: uppercase;">
+              ⏱️ Duração do Spot
+            </div>
+            <h4 style="font-size: 26px; font-weight: 800; color: #FFF; margin-bottom: 14px; line-height: 1.3;">
+              15 Segundos: O Padrão Ouro Internacional
+            </h4>
+            <p style="font-size: 15px; color: var(--text-muted); line-height: 1.6; margin-bottom: 20px;">
+              Pesquisas consolidadas da indústria de mídia indoor comprovam que <strong>15 segundos é o tempo ideal de
+                retenção da atenção</strong> em ambientes de circulação e espera (academias, barbearias, elevadores,
+              restaurantes, supermercados e lotéricas).
+            </p>
+
+            <!-- Anatomia dos 15s -->
+            <div
+              style="background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 12px; padding: 18px; margin-bottom: 24px;">
+              <div
+                style="font-size: 13px; font-weight: 700; color: #FFF; margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.5px;">
+                Estrutura de Alto Impacto em 15 Segundos:
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 10px;">
+                <div style="display: flex; align-items: center; gap: 12px; font-size: 14px;">
+                  <span
+                    style="background: #EA580C; color: #FFF; padding: 2px 8px; border-radius: 6px; font-weight: 800; font-size: 12px; white-space: nowrap;">0s
+                    a 3s</span>
+                  <span style="color: #E2E8F0;"><strong>Logo & Identidade:</strong> Conexão visual imediata com sua
+                    marca.</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 12px; font-size: 14px;">
+                  <span
+                    style="background: #EA580C; color: #FFF; padding: 2px 8px; border-radius: 6px; font-weight: 800; font-size: 12px; white-space: nowrap;">3s
+                    a 10s</span>
+                  <span style="color: #E2E8F0;"><strong>Proposta de Valor / Oferta:</strong> O produto, serviço ou
+                    desconto irresistível.</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 12px; font-size: 14px;">
+                  <span
+                    style="background: #22C55E; color: #FFF; padding: 2px 8px; border-radius: 6px; font-weight: 800; font-size: 12px; white-space: nowrap;">10s
+                    a 15s</span>
+                  <span style="color: #E2E8F0;"><strong>Call to Action + QR Code:</strong> Chamada para escanear pelo
+                    celular e comprar.</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Outros Formatos -->
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+              <div
+                style="background: rgba(0, 0, 0, 0.35); border: 1px solid var(--border); border-radius: 12px; padding: 14px;">
+                <div style="font-size: 14px; font-weight: 700; color: #38BDF8; margin-bottom: 4px;">⚡ 10s (Alternativo)
+                </div>
+                <div style="font-size: 12px; color: var(--text-muted); line-height: 1.4;">Usado exclusivamente para
+                  branding rápido e vinhetas de lembrança de alta frequência.</div>
+              </div>
+              <div
+                style="background: rgba(0, 0, 0, 0.35); border: 1px solid var(--border); border-radius: 12px; padding: 14px;">
+                <div style="font-size: 14px; font-weight: 700; color: #A855F7; margin-bottom: 4px;">⏳ 30s (Específico)
+                </div>
+                <div style="font-size: 12px; color: var(--text-muted); line-height: 1.4;">Para locais de permanência
+                  prolongada (clínicas, hospitais, concessionárias) e tutoriais.</div>
+              </div>
+            </div>
+          </div>
+
+          <div style="position: relative; text-align: center;">
+            <div
+              style="position: relative; border-radius: 16px; overflow: hidden; border: 1px solid rgba(234, 88, 12, 0.4); box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.7), 0 2px 4px rgba(0, 0, 0, 0.4);">
+              <img src="/assets/spot-15s-mockup.jpg" alt="Exibição de Spot de 15 Segundos nas Telas Arco Indoor"
+                style="width: 100%; height: auto; display: block; object-fit: cover; aspect-ratio: 16/9;" />
+              <div
+                style="position: absolute; bottom: 12px; left: 12px; background: rgba(0, 0, 0, 0.8); backdrop-filter: blur(8px); padding: 6px 14px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.1); font-size: 12px; color: #FFF; font-weight: 600;">
+                📺 Spot 15s em Ponto Físico Comercial
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bloco 2: Looping e Grade de 120s com Infográfico -->
+        <div
+          style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 36px; align-items: center; background: rgba(15, 23, 42, 0.65); border: 1px solid var(--border); border-radius: 20px; padding: 36px; margin-bottom: 36px; backdrop-filter: blur(10px);">
+          <div>
+            <div
+              style="position: relative; border-radius: 16px; overflow: hidden; border: 1px solid rgba(56, 189, 248, 0.3); box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.7), 0 2px 4px rgba(0, 0, 0, 0.4);">
+              <img src="/assets/grid-looping-infographic.jpg"
+                alt="Infográfico da Grade de Looping Contínuo de 120 Segundos"
+                style="width: 100%; height: auto; display: block; object-fit: cover; aspect-ratio: 16/9;" />
+              <div
+                style="position: absolute; bottom: 12px; left: 12px; background: rgba(0, 0, 0, 0.8); backdrop-filter: blur(8px); padding: 6px 14px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.1); font-size: 12px; color: #38BDF8; font-weight: 600;">
+                🔄 Grade Contínua de 2 Minutos (120s)
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div
+              style="display: inline-flex; align-items: center; gap: 8px; background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 9999px; padding: 6px 14px; font-size: 12px; font-weight: 700; color: #38BDF8; margin-bottom: 16px; text-transform: uppercase;">
+              🔄 Grade de Programação & Looping
+            </div>
+            <h4 style="font-size: 26px; font-weight: 800; color: #FFF; margin-bottom: 14px; line-height: 1.3;">
+              Ciclo Rotativo de 60 a 180 Segundos
+            </h4>
+            <p style="font-size: 15px; color: var(--text-muted); line-height: 1.6; margin-bottom: 20px;">
+              O looping é o tempo que a grade leva para rodar todos os anúncios e notícias antes de repetir o seu
+              comercial. Na Arco Indoor, adotamos a proporção ideal: <strong>o bloco de 2 minutos (120
+                segundos)</strong>.
+            </p>
+
+            <div
+              style="background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 12px; padding: 18px; margin-bottom: 24px;">
+              <div
+                style="font-size: 13px; font-weight: 700; color: #FFF; margin-bottom: 8px; text-transform: uppercase;">
+                🎯 A Fórmula do Bloco Equilibrado:
+              </div>
+              <p style="font-size: 14px; color: var(--text-muted); line-height: 1.5; margin-bottom: 12px;">
+                Em uma grade de 2 minutos (120 segundos), cabem <strong>6 a 7 anúncios de 15 segundos</strong>,
+                intercalados estrategicamente com <strong>pílulas informativas de utilidade pública</strong> (clima,
+                previsão do tempo, notícias e cotações).
+              </p>
+              <div
+                style="font-size: 13px; color: #FB923C; background: rgba(234, 88, 12, 0.1); border: 1px solid rgba(234, 88, 12, 0.3); padding: 10px 14px; border-radius: 8px; font-weight: 500;">
+                💡 <em>Por que intercalar com notícias?</em> O conteúdo informativo atrai o olhar espontâneo das pessoas
+                para a TV, garantindo que o seu anúncio seja assistido com atenção natural e alta receptividade.
+              </div>
+            </div>
+
+            <!-- Frequência e Métricas de Exposição -->
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; text-align: center;">
+              <div
+                style="background: rgba(0, 0, 0, 0.35); border: 1px solid var(--border); border-radius: 12px; padding: 14px 10px;">
+                <div style="font-size: 22px; font-weight: 800; color: #FB923C; margin-bottom: 4px;">20 a 30x</div>
+                <div style="font-size: 12px; color: var(--text-muted);">Por Hora na Tela</div>
+              </div>
+              <div
+                style="background: rgba(0, 0, 0, 0.35); border: 1px solid var(--border); border-radius: 12px; padding: 14px 10px;">
+                <div style="font-size: 22px; font-weight: 800; color: #38BDF8; margin-bottom: 4px;">300 a 450x</div>
+                <div style="font-size: 12px; color: var(--text-muted);">Inserções ao Dia</div>
+              </div>
+              <div
+                style="background: rgba(0, 0, 0, 0.35); border: 1px solid var(--border); border-radius: 12px; padding: 14px 10px;">
+                <div style="font-size: 22px; font-weight: 800; color: #22C55E; margin-bottom: 4px;">13.500x</div>
+                <div style="font-size: 12px; color: var(--text-muted);">Exibições/Mês</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Banner com Métricas Consolidadas -->
+        <div
+          style="background: linear-gradient(135deg, rgba(234, 88, 12, 0.12) 0%, rgba(30, 41, 59, 0.6) 100%); border: 1px solid rgba(234, 88, 12, 0.3); border-radius: 16px; padding: 28px 32px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 20px;">
+          <div style="max-width: 650px;">
+            <div style="font-size: 18px; font-weight: 700; color: #FFF; margin-bottom: 6px;">
+              🚀 Mais de 9.000 a 13.500 exibições mensais garantidas por tela
+            </div>
+            <div style="font-size: 14px; color: var(--text-muted); line-height: 1.5;">
+              Em uma jornada diária de 12 a 15 horas de estabelecimento aberto, sua marca atinge milhares de
+              consumidores no momento exato de compra e espera por apenas R$ 100,00 ao mês.
+            </div>
+          </div>
+          <a href="https://wa.me/5547997026699?text=Ol%C3%A1!%20Gostaria%20de%20anunciar%20por%20R$%20100/m%C3%AAs%20na%20grade%20de%2015s%20da%20Arco%20Indoor."
+            target="_blank" class="btn btn-primary"
+            style="padding: 12px 28px; font-size: 14px; font-weight: 700; white-space: nowrap;">
+            Garantir Minha Cota (R$ 100/mês)
+          </a>
+        </div>
+      </div>
+
+      <!-- 3. Passo a Passo de Como Anunciar -->
+      <div
+        style="background: rgba(19, 30, 50, 0.6); border: 1px solid var(--border); border-radius: 16px; padding: 36px 30px; margin-top: 50px;">
+        <h3 style="text-align: center; font-size: 22px; font-weight: 700; color: #FFF; margin-bottom: 24px;">Como
+          Funciona o Processo de Anúncio</h3>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 24px;">
+          <div style="display: flex; gap: 14px;">
+            <div
+              style="width: 36px; height: 36px; border-radius: 50%; background: var(--primary); color: #FFF; display: flex; align-items: center; justify-content: center; font-weight: 800; flex-shrink: 0;">
+              1</div>
+            <div>
+              <h4 style="font-size: 15px; font-weight: 700; color: #FFF; margin-bottom: 4px;">Escolha a Cota</h4>
+              <p style="font-size: 13px; color: var(--text-muted); line-height: 1.4;">Defina se prefere pontos locais ou
+                o circuito completo e confirme com nossa equipe.</p>
+            </div>
+          </div>
+          <div style="display: flex; gap: 14px;">
+            <div
+              style="width: 36px; height: 36px; border-radius: 50%; background: var(--primary); color: #FFF; display: flex; align-items: center; justify-content: center; font-weight: 800; flex-shrink: 0;">
+              2</div>
+            <div>
+              <h4 style="font-size: 15px; font-weight: 700; color: #FFF; margin-bottom: 4px;">Envie sua Mídia</h4>
+              <p style="font-size: 13px; color: var(--text-muted); line-height: 1.4;">Faça o upload do seu vídeo (MP4
+                até 15s) ou imagem pelo nosso link oficial sem complicação.</p>
+            </div>
+          </div>
+          <div style="display: flex; gap: 14px;">
+            <div
+              style="width: 36px; height: 36px; border-radius: 50%; background: var(--primary); color: #FFF; display: flex; align-items: center; justify-content: center; font-weight: 800; flex-shrink: 0;">
+              3</div>
+            <div>
+              <h4 style="font-size: 15px; font-weight: 700; color: #FFF; margin-bottom: 4px;">Validação & No Ar</h4>
+              <p style="font-size: 13px; color: var(--text-muted); line-height: 1.4;">Nossa equipe aprova a formatação
+                técnica e as telas sincronizam sua campanha em até 2 horas.</p>
+            </div>
+          </div>
+          <div style="display: flex; gap: 14px;">
+            <div
+              style="width: 36px; height: 36px; border-radius: 50%; background: var(--primary); color: #FFF; display: flex; align-items: center; justify-content: center; font-weight: 800; flex-shrink: 0;">
+              4</div>
+            <div>
+              <h4 style="font-size: 15px; font-weight: 700; color: #FFF; margin-bottom: 4px;">Relatório de Prova</h4>
+              <p style="font-size: 13px; color: var(--text-muted); line-height: 1.4;">Receba os números oficiais de
+                quantas vezes seu anúncio rodou em cada tela física.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. Banner de Envio para Anunciantes Já Cadastrados -->
+        <div class="upload-cta-card">
+          <div style="font-size: 32px;">📤</div>
+          <div style="max-width: 600px;">
+            <h4 style="font-size: 18px; font-weight: 700; color: #FFF; margin-bottom: 6px;">Já é Nosso Anunciante? Envie
+              ou Atualize Sua Arte Agora</h4>
+            <p style="font-size: 14px; color: var(--text-muted); line-height: 1.5;">
+              Use nosso portal exclusivo de solicitação para enviar o arquivo da sua nova campanha. Suporta vídeos MP4
+              de até 15 segundos e imagens em alta definição.
+            </p>
+          </div>
+          <div style="display: flex; gap: 12px; flex-wrap: wrap; justify-content: center;">
+            <a href="/r/iOKCl8B1RzU3uMOFvJ0OsA" class="btn btn-primary"
+              style="padding: 12px 28px; font-size: 14px; font-weight: 700;">
+              Acessar Formulário de Envio de Mídia
+            </a>
+            <a href="https://wa.me/5547997026699?text=Ol%C3%A1!%20Sou%20anunciante%20e%20preciso%20de%20ajuda%20para%20formatar%20meu%20v%C3%ADdeo."
+              target="_blank" class="btn btn-whatsapp" style="padding: 12px 20px; font-size: 14px;">
+              Suporte com a Arte no WhatsApp
+            </a>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- Recursos da Plataforma -->
+  <section id="recursos" style="background: rgba(255, 255, 255, 0.01); border-top: 1px solid var(--border);">
+    <div class="container">
+      <div class="section-header">
+        <div class="badge">Tecnologia Avançada</div>
+        <h2>Recursos Poderosos, Gestão Descomplicada</h2>
+        <p>Tudo o que você precisa para operar uma rede de sinalização digital profissional com total segurança.</p>
+      </div>
+
+      <div class="features-grid">
+        <div class="feature-card">
+          <div class="feature-icon-box">☁️</div>
+          <div>
+            <h3>Gestão em Nuvem Centralizada</h3>
+            <p>Acesse o painel administrativo pelo computador, tablet ou celular e atualize 1 ou 100 telas em segundos
+              com poucos cliques.</p>
+          </div>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon-box">📺</div>
+          <div>
+            <h3>App Nativo Para TV Box & Android</h3>
+            <p>Nosso player foi otimizado para ligar direto junto com a TV, reconectar sozinho à rede e consumir o
+              mínimo de memória.</p>
+          </div>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon-box">📰</div>
+          <div>
+            <h3>Feeds de Notícias & Clima Automáticos</h3>
+            <p>Mantenha suas telas sempre atraentes com notícias atualizadas em tempo real (G1, UOL, etc.), cotações e
+              clima local.</p>
+          </div>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon-box">🎞️</div>
+          <div>
+            <h3>Suporte Amplo de Mídias</h3>
+            <p>Reproduza vídeos em alta definição (MP4), imagens (JPG, PNG), links web ao vivo, vídeos do YouTube e
+              páginas HTML.</p>
+          </div>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon-box">🛡️</div>
+          <div>
+            <h3>Operação Confiável Sem Quedas</h3>
+            <p>Se a internet cair, o player não interrompe a exibição. Todo o conteúdo é guardado no armazenamento local
+              do dispositivo.</p>
+          </div>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon-box">📊</div>
+          <div>
+            <h3>Relatórios & Monitoramento em Tempo Real</h3>
+            <p>Acompanhe o status online/offline de cada tela, registros de exibição e estatísticas de uso em um painel
+              detalhado.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Como Funciona -->
+  <section id="como-funciona">
+    <div class="container">
+      <div class="section-header">
+        <div class="badge">Pronto em Minutos</div>
+        <h2>Como Funciona o Arco Indoor</h2>
+        <p>Configurar suas telas é tão simples quanto ligar um aparelho na tomada.</p>
+      </div>
+
+      <div class="steps-grid">
+        <div class="step-card">
+          <div class="step-number">1</div>
+          <h3>Conecte o Player na TV</h3>
+          <p>Ligue sua TV Box ou Smart TV na entrada HDMI, conecte ao Wi-Fi e abra o aplicativo <strong>Arco Indoor
+              Player</strong>.</p>
+        </div>
+
+        <div class="step-card">
+          <div class="step-number">2</div>
+          <h3>Emparelhe com Seu Painel</h3>
+          <p>Digite o código de 6 dígitos exibido na TV diretamente no seu painel web para vincular a tela
+            instantaneamente.</p>
+        </div>
+
+        <div class="step-card">
+          <div class="step-number">3</div>
+          <h3>Crie e Publique</h3>
+          <p>Monte suas playlists, divida a tela em zonas ou agende conteúdos. Suas TVs atualizam sozinhas em tempo
+            real!</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Seção de Preços e Planos -->
+  <section id="precos" style="background: rgba(255, 255, 255, 0.015); border-top: 1px solid var(--border);">
+    <div class="container">
+      <div class="section-header">
+        <div class="badge">Transparência</div>
+        <h2>Planos Flexíveis Para o Seu Tamanho</h2>
+        <p>Escolha o plano ideal para a quantidade de telas do seu negócio. Cancele ou altere a qualquer momento.</p>
+      </div>
+
+      <div class="pricing-toggle">
+        <button id="cycleMonthly" class="active">Cobrança Mensal</button>
+        <button id="cycleAnnual">Cobrança Anual (Economize até 20%)</button>
+      </div>
+
+      <div class="pricing-grid" id="pricingGrid"></div>
+      <div class="pricing-tail" id="pricingTail"></div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section id="faq">
+    <div class="container">
+      <div class="section-header">
+        <div class="badge">Tire Suas Dúvidas</div>
+        <h2>Perguntas Frequentes</h2>
+        <p>Respostas rápidas para as perguntas mais comuns sobre o Arco Indoor.</p>
+      </div>
+
+      <div class="faq-list">
+        <details class="faq-item">
+          <summary>Qual equipamento eu preciso ter para usar o Arco Indoor?</summary>
+          <p>Qualquer TV ou monitor com entrada HDMI e uma TV Box com sistema Android (ou uma Smart TV Android TV /
+            Google TV). O aplicativo Arco Indoor Player é instalado facilmente e inicia sozinho sempre que o aparelho é
+            ligado.</p>
+        </details>
+
+        <details class="faq-item">
+          <summary>O que acontece se a internet do meu estabelecimento cair?</summary>
+          <p>Nada! Suas telas continuam funcionando normalmente. O Arco Indoor foi desenvolvido com tecnologia de
+            armazenamento em cache local, garantindo que vídeos, imagens e programações continuem rodando sem
+            interrupções mesmo sem conexão.</p>
+        </details>
+
+        <details class="faq-item">
+          <summary>Posso programar conteúdos diferentes para horários diferentes?</summary>
+          <p>Sim! Você pode programar campanhas específicas para a manhã, tarde ou noite, além de programar promoções
+            automáticas para determinados dias da semana ou datas sazonais.</p>
+        </details>
+
+        <details class="faq-item">
+          <summary>Quantas telas consigo gerenciar em uma mesma conta?</summary>
+          <p>Não há limite. Você pode gerenciar desde 1 tela em uma pequena loja até centenas de telas espalhadas por
+            várias filiais ou cidades a partir de um único painel em nuvem.</p>
+        </details>
+
+        <details class="faq-item">
+          <summary>Vocês fornecem suporte para implantação?</summary>
+          <p>Sim! Nossa equipe da Arco Tech Sistemas oferece suporte humanizado e orientação completa para configuração
+            de suas telas e otimização dos seus layouts.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA Banner Final -->
+  <section>
+    <div class="container">
+      <div class="cta-banner">
+        <h2>Pronto Para Elevar o Nível da Sua Comunicação?</h2>
+        <p>Comece a transformar suas telas hoje mesmo com a plataforma de mídia indoor mais prática do mercado.</p>
+        <div style="display: flex; gap: 16px; justify-content: center; flex-wrap: wrap;">
+          <a href="/app" class="btn btn-primary" style="padding: 14px 32px; font-size: 16px;">
+            Acessar o Painel Agora
+          </a>
+          <a href="https://wa.me/5547997026699?text=Ol%C3%A1!%20Quero%20conversar%20sobre%20o%20Arco%20Indoor"
+            target="_blank" class="btn btn-whatsapp" style="padding: 14px 28px; font-size: 16px;">
+            Falar no WhatsApp: (47) 99702-6699
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Rodapé -->
+  <footer>
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <div class="brand">
+            <img src="/assets/arco/logo.png" alt="Arco Tech Logo">
+            <div class="brand-title">Arco <span>Indoor</span></div>
+          </div>
+          <p>
+            Desenvolvido por <strong>Arco Tech Sistemas</strong>. Soluções inovadoras em sinalização digital, TV
+            corporativa e automação para empresas.
+          </p>
+          <p style="margin-top: 10px; font-size: 12px; color: #64748B;">
+            CNPJ: 61.289.782/0001-15<br>
+            Blumenau, Santa Catarina - Brasil
+          </p>
+        </div>
+
+        <div class="footer-col">
+          <h4>Navegação</h4>
+          <ul>
+            <li><a href="#anuncie" style="color: #FB923C; font-weight: 600;">Rede de Telas & Anuncie</a></li>
+            <li><a href="/r/iOKCl8B1RzU3uMOFvJ0OsA">Envio de Mídia (Anunciante)</a></li>
+            <li><a href="#solucoes">Soluções</a></li>
+            <li><a href="#recursos">Recursos</a></li>
+            <li><a href="#como-funciona">Como Funciona</a></li>
+            <li><a href="#precos">Planos Plataforma</a></li>
+            <li><a href="#faq">Dúvidas Frequentes</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h4>Plataforma</h4>
+          <ul>
+            <li><a href="/app">Acessar Painel</a></li>
+            <li><a href="/player" target="_blank">Web Player</a></li>
+            <li><a href="/app#/register">Criar Conta</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h4>Atendimento</h4>
+          <ul>
+            <li><a href="https://wa.me/5547997026699" target="_blank" style="color: #4ADE80; font-weight: 600;">📱 (47)
+                99702-6699</a></li>
+            <li><a href="mailto:contato@arcosistemas.com.br">contato@arcosistemas.com.br</a></li>
+            <li><a href="https://arcosistemas.com.br" target="_blank">arcosistemas.com.br</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <div>&copy; 2026 Arco Tech Sistemas. Todos os direitos reservados.</div>
+        <div style="display: flex; gap: 16px;">
+          <a href="/legal/privacy.html">Privacidade</a>
+          <a href="/legal/terms.html">Termos de Uso</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Relógio Dinâmico para a TV Mockup & Menu Mobile & Simulação Mídia Indoor -->
+  <script>
+    function toggleMobileMenu() {
+      const drawer = document.getElementById('mobileDrawer');
+      if (drawer) drawer.classList.toggle('open');
+    }
+    document.getElementById('mobileMenuBtn')?.addEventListener('click', toggleMobileMenu);
+
+    // ==========================================
+    // SIMULADOR DO PLAYER DE MÍDIA INDOOR (TV MOCKUP)
+    // ==========================================
+    (function () {
+      // 1. Relógio & Data Oficial ao Vivo
+      function updateClockAndDate() {
+        const clockEl = document.getElementById('liveClock');
+        const dateEl = document.getElementById('liveDate');
+        const now = new Date();
+
+        if (clockEl) {
+          clockEl.textContent = now.toLocaleTimeString('pt-BR');
+        }
+        if (dateEl) {
+          const options = { weekday: 'long', day: 'numeric', month: 'long' };
+          const formattedDate = now.toLocaleDateString('pt-BR', options);
+          dateEl.textContent = formattedDate.charAt(0).toUpperCase() + formattedDate.slice(1);
+        }
+      }
+      setInterval(updateClockAndDate, 1000);
+      updateClockAndDate();
+
+      // 2. Rotação dos Spots Comerciais (Zona Principal)
+      const slides = document.querySelectorAll('.tv-slide');
+      const dots = document.querySelectorAll('.spot-dot');
+      const counterEl = document.getElementById('tvSpotCounter');
+      const progressBar = document.getElementById('tvSpotProgressBar');
+      const SPOT_DURATION = 5500; // 5.5s para simulação fluida e cativante na landing page
+      let currentSpot = 0;
+      let spotTimer = null;
+      let progressStart = Date.now();
+      let animFrame = null;
+
+      function updateProgressBar() {
+        const elapsed = Date.now() - progressStart;
+        const progress = Math.min(100, (elapsed / SPOT_DURATION) * 100);
+        if (progressBar) {
+          progressBar.style.width = progress + '%';
+        }
+        if (progress < 100) {
+          animFrame = requestAnimationFrame(updateProgressBar);
+        }
+      }
+
+      function showSpot(index) {
+        if (!slides.length) return;
+        currentSpot = (index + slides.length) % slides.length;
+
+        slides.forEach((s, i) => {
+          s.classList.toggle('active', i === currentSpot);
+        });
+
+        dots.forEach((d, i) => {
+          d.classList.toggle('active', i === currentSpot);
+        });
+
+        if (counterEl) {
+          counterEl.textContent = `${currentSpot + 1} / ${slides.length}`;
+        }
+
+        // Reinicia animação da barra de progresso
+        progressStart = Date.now();
+        if (animFrame) cancelAnimationFrame(animFrame);
+        updateProgressBar();
+      }
+
+      function nextSpot() {
+        showSpot(currentSpot + 1);
+      }
+
+      function startSpotLoop() {
+        if (spotTimer) clearInterval(spotTimer);
+        spotTimer = setInterval(nextSpot, SPOT_DURATION);
+        showSpot(currentSpot);
+      }
+
+      dots.forEach((dot, idx) => {
+        dot.addEventListener('click', () => {
+          showSpot(idx);
+          startSpotLoop(); // reinicia intervalo
+        });
+      });
+
+      startSpotLoop();
+
+      // 3. Rotação do Widget Lateral Dinâmico (Cotações, Destaque, Dica de Negócio)
+      const dynamicTag = document.getElementById('tvDynamicTag');
+      const dynamicCounter = document.getElementById('tvDynamicCounter');
+      const dynamicContent = document.getElementById('tvDynamicContent');
+
+      const dynamicCards = [
+        {
+          tag: '📈 COTAÇÕES',
+          counter: '1/3',
+          html: `
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
+              <span style="color: #94A3B8;">💵 Dólar:</span>
+              <strong style="color: #10B981;">R$ 5,74 ▲</strong>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span style="color: #94A3B8;">💶 Euro:</span>
+              <strong style="color: #EF4444;">R$ 6,08 ▼</strong>
+            </div>
+          `
+        },
+        {
+          tag: '🔥 FLUXO LOCAL',
+          counter: '2/3',
+          html: `
+            <div style="font-size: 11px; font-weight: 700; color: #FB923C; margin-bottom: 2px;">+1.200 Pessoas/Dia</div>
+            <div style="font-size: 9.5px; color: #CBD5E1; line-height: 1.3;">Circulação contínua em frente a esta tela neste estabelecimento.</div>
+          `
+        },
+        {
+          tag: '💡 IMPACTO DOOH',
+          counter: '3/3',
+          html: `
+            <div style="font-size: 11px; font-weight: 700; color: #38BDF8; margin-bottom: 2px;">+82% Recordação</div>
+            <div style="font-size: 9.5px; color: #CBD5E1; line-height: 1.3;">Spots de 15s geram mais engajamento do que cartazes estáticos.</div>
+          `
+        }
+      ];
+
+      let currentDynamicIdx = 0;
+      setInterval(() => {
+        if (!dynamicContent) return;
+        dynamicContent.style.opacity = '0';
+        setTimeout(() => {
+          currentDynamicIdx = (currentDynamicIdx + 1) % dynamicCards.length;
+          const card = dynamicCards[currentDynamicIdx];
+          if (dynamicTag) dynamicTag.textContent = card.tag;
+          if (dynamicCounter) dynamicCounter.textContent = card.counter;
+          dynamicContent.innerHTML = card.html;
+          dynamicContent.style.opacity = '1';
+        }, 250);
+      }, 4500);
+
+      // 4. Clima Dinâmico e Alternância de Métricas
+      const weatherCity = document.getElementById('tvWeatherCity');
+      const weatherTemp = document.getElementById('tvWeatherTemp');
+      const weatherDesc = document.getElementById('tvWeatherDesc');
+      const weatherIcon = document.getElementById('tvWeatherIcon');
+      const weatherDetails = document.getElementById('tvWeatherDetails');
+
+      const weatherVariations = [
+        {
+          city: 'Blumenau, SC',
+          temp: '27°C',
+          desc: 'Ensolarado',
+          icon: '⛅',
+          details: 'Máx 29°C • Mín 19°C • 💧 62%'
+        },
+        {
+          city: 'Blumenau, SC',
+          temp: '28°C',
+          desc: 'Sensação 30°C',
+          icon: '☀️',
+          details: 'Vento 12 km/h • UV Alto (8)'
+        },
+        {
+          city: 'Florianópolis, SC',
+          temp: '26°C',
+          desc: 'Parcialmente Nublado',
+          icon: '🌤️',
+          details: 'Máx 27°C • Mín 20°C • 💧 70%'
+        }
+      ];
+
+      let weatherIdx = 0;
+      setInterval(() => {
+        if (!weatherCity || !weatherTemp) return;
+        weatherIdx = (weatherIdx + 1) % weatherVariations.length;
+        const w = weatherVariations[weatherIdx];
+        weatherCity.textContent = w.city;
+        weatherTemp.textContent = w.temp;
+        weatherDesc.textContent = w.desc;
+        if (weatherIcon) weatherIcon.textContent = w.icon;
+        if (weatherDetails) weatherDetails.innerHTML = w.details;
+      }, 8000);
+
+    })();
+  </script>
+
+  <!-- Lógica Dinâmica de Planos da Plataforma -->
+  <script>
+    (function () {
+      const grid = document.getElementById('pricingGrid');
+      const tail = document.getElementById('pricingTail');
+      const btnMonthly = document.getElementById('cycleMonthly');
+      const btnAnnual = document.getElementById('cycleAnnual');
+      if (!grid) return;
+
+      // Planos cadastrados no banco de dados (renderização instantânea e fallback)
+      let currentPlans = [
+        {
+          id: 'starter',
+          name: 'starter',
+          display_name: '1 Tela (Ponto Individual)',
+          price_monthly: 100.0,
+          price_yearly: 1000.0,
+          max_devices: 1,
+          max_storage_mb: 2048,
+          remote_control: 1,
+          remote_url: 1,
+          priority_support: 0,
+          active: 1
+        },
+        {
+          id: 'pro',
+          name: 'pro',
+          display_name: 'Até 3 Telas (Rede Local)',
+          price_monthly: 300.0,
+          price_yearly: 3000.0,
+          max_devices: 3,
+          max_storage_mb: 6144,
+          remote_control: 1,
+          remote_url: 1,
+          priority_support: 1,
+          active: 1
+        },
+        {
+          id: 'enterprise',
+          name: 'enterprise',
+          display_name: 'Redes & Franquias (Multi-Telas)',
+          price_monthly: 0,
+          price_yearly: 0,
+          max_devices: -1,
+          max_storage_mb: -1,
+          remote_control: 1,
+          remote_url: 1,
+          priority_support: 1,
+          active: 1
+        }
+      ];
+
+      const numFormat = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      let cycle = 'monthly';
+
+      function renderPlans() {
+        const publicPlans = currentPlans.filter(p => p.active && p.id !== 'free' && (p.name || '').toLowerCase() !== 'free');
+
+        grid.innerHTML = publicPlans.map(p => {
+          const isAnnual = cycle === 'annual';
+          const hasYearly = p.price_yearly > 0;
+          const rawPrice = isAnnual && hasYearly ? (p.price_yearly / 12) : p.price_monthly;
+          const isQuote = !(rawPrice > 0);
+          const formattedPrice = isQuote ? 'Sob Consulta' : 'R$ ' + numFormat.format(rawPrice);
+          const isFeatured = p.name === 'pro' || p.id === 'pro';
+
+          // Itens gerados dinamicamente com base nas colunas do banco de dados
+          const screensText = p.max_devices === -1
+            ? '<strong>Telas Ilimitadas</strong>'
+            : (p.max_devices === 1 ? '<strong>1 Tela</strong> (Ponto de exibição)' : '<strong>Até ' + p.max_devices + ' Telas</strong>');
+
+          const storageText = p.max_storage_mb === -1
+            ? 'Armazenamento em nuvem ilimitado'
+            : (p.max_storage_mb >= 1024
+              ? Math.round(p.max_storage_mb / 1024) + ' GB de armazenamento em nuvem'
+              : p.max_storage_mb + ' MB de armazenamento em nuvem');
+
+          const remoteCtrlText = p.remote_control
+            ? 'Controle remoto e status em tempo real'
+            : 'Operação e atualizações locais';
+
+          const remoteUrlText = p.remote_url
+            ? 'Multi-zonas, clima, notícias e widgets web'
+            : 'Multi-zonas com vídeos e imagens';
+
+          const supportText = p.priority_support
+            ? '<strong>Suporte prioritário via WhatsApp</strong>'
+            : 'Suporte técnico padrão';
+
+          let yearlyInfo = '';
+          if (isAnnual && hasYearly) {
+            yearlyInfo = '<div style="font-size: 12px; color: var(--primary); margin-top: -8px; margin-bottom: 12px; font-weight: 600;">R$ ' + numFormat.format(p.price_yearly) + ' faturado anualmente</div>';
+          } else if (!isQuote && hasYearly) {
+            yearlyInfo = '<div style="font-size: 12px; color: var(--text-muted); margin-top: -8px; margin-bottom: 12px;">Economize no plano anual</div>';
+          }
+
+          let ctaBtn = '';
+          if (!isQuote) {
+            ctaBtn = '<a href="/app#/register?plan=' + encodeURIComponent(p.id || p.name) + '" class="btn ' + (isFeatured ? 'btn-primary' : 'btn-outline') + '" style="width: 100%; margin-top: 16px;">Assinar Agora</a>';
+          } else {
+            ctaBtn = '<a href="https://wa.me/5547997026699?text=Ol%C3%A1!%20Gostaria%20de%20um%20or%C3%A7amento%20para%20o%20plano%20' + encodeURIComponent(p.display_name || p.name) + '" target="_blank" class="btn btn-whatsapp" style="width: 100%; margin-top: 16px;">Falar com Consultor</a>';
+          }
+
+          const priceSuffix = !isQuote ? ' <span>/mês</span>' : '';
+          const planTitle = p.display_name || p.name;
+          const cardClass = isFeatured ? 'pricing-card featured' : 'pricing-card';
+
+          return '<div class="' + cardClass + '">'
+            + '<div>'
+            + '<h3>' + planTitle + '</h3>'
+            + '<div class="price">' + formattedPrice + priceSuffix + '</div>'
+            + yearlyInfo
+            + '<ul>'
+            + '<li>' + screensText + '</li>'
+            + '<li>' + storageText + '</li>'
+            + '<li>' + remoteCtrlText + '</li>'
+            + '<li>' + remoteUrlText + '</li>'
+            + '<li>' + supportText + '</li>'
+            + '<li>Operação 100% offline (cache local)</li>'
+            + '</ul>'
+            + '</div>'
+            + ctaBtn
+            + '</div>';
+        }).join('');
+
+        if (tail) {
+          tail.innerHTML = '<div class="pricing-card" style="border: 1px dashed var(--border-light); background: rgba(255, 255, 255, 0.02); text-align: center; padding: 36px 20px; margin-top: 24px;">'
+            + '<h3 style="font-size: 22px;">Projeto Especial ou Grande Rede Corporativa?</h3>'
+            + '<p style="color: var(--text-muted); max-width: 550px; margin: 10px auto 20px; font-size: 14px; line-height: 1.5;">'
+            + 'Possui dezenas ou centenas de telas para franquias, supermercados ou projetos corporativos? Fale com a equipe Arco Tech para condições e SLA sob medida.'
+            + '</p>'
+            + '<a href="https://wa.me/5547997026699?text=Ol%C3%A1!%20Gostaria%20de%20um%20or%C3%A7amento%20para%20grande%20rede%20de%20telas" target="_blank" class="btn btn-whatsapp" style="margin: 0 auto;">'
+            + 'Solicitar Cotação Personalizada'
+            + '</a>'
+            + '</div>';
+        }
+      }
+
+      // Renderização inicial imediata
+      renderPlans();
+
+      btnMonthly?.addEventListener('click', () => {
+        cycle = 'monthly';
+        btnMonthly.classList.add('active');
+        btnAnnual?.classList.remove('active');
+        renderPlans();
+      });
+
+      btnAnnual?.addEventListener('click', () => {
+        cycle = 'annual';
+        btnAnnual.classList.add('active');
+        btnMonthly?.classList.remove('active');
+        renderPlans();
+      });
+
+      // Atualiza com dados frescos da API do banco de dados
+      fetch('/api/subscription/plans')
+        .then(r => {
+          if (!r.ok) throw new Error('Status ' + r.status);
+          return r.json();
+        })
+        .then(plans => {
+          if (Array.isArray(plans) && plans.length > 0) {
+            currentPlans = plans;
+            renderPlans();
+          }
+        })
+        .catch(err => {
+          console.warn('[pricing] Usando dados locais dos planos:', err);
+        });
+    })();
+  </script>
+</body>
+
+</html>

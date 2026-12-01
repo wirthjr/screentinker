@@ -145,6 +145,7 @@ router.delete('/:id', (req, res) => {
     if (!row.revoked_at) {
       db.prepare("UPDATE api_tokens SET revoked_at = strftime('%s','now') WHERE id = ?").run(req.params.id);
     }
+    db.prepare("UPDATE api_tokens SET revoked_at = strftime('%s','now') WHERE parent_token_id = ? AND revoked_at IS NULL").run(req.params.id);
     dropTokenSubscriptions(db, [row.id]);
   })();
   res.json({ success: true });

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Portal do Anunciante — Arco Indoor</title>
+  <link rel="stylesheet" href="/gestao/css/style.css">
+  <style>
+    body {
+      background: radial-gradient(circle at top, #111827, #0b0f19 80%);
+      display: block;
+      overflow-y: auto;
+      padding: 40px 20px;
+    }
+    .portal-wrap {
+      max-width: 760px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .portal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+    }
+  </style>
+</head>
+<body>
+  <div class="portal-wrap">
+    
+    <!-- HEADER -->
+    <div class="portal-header">
+      <div style="display:flex; align-items:center; gap:14px;">
+        <div class="brand-icon" style="width:44px; height:44px; font-size:24px;">📺</div>
+        <div>
+          <h2 style="font-size:18px; color:#fff;" id="clientTitle">Portal do Anunciante</h2>
+          <span style="font-size:12px; color:var(--accent);" id="clientSubtitle">Rede Arco Indoor de Mídia</span>
+        </div>
+      </div>
+      <a href="https://wa.me/5551999999999" target="_blank" class="btn btn-secondary btn-sm" style="color:var(--success);">
+        📲 Falar no WhatsApp
+      </a>
+    </div>
+
+    <!-- RESUMO DO CONTRATO E TELAS -->
+    <div class="card-panel">
+      <div class="panel-header">
+        <span class="panel-title">📋 Seu Plano e Telas Contratadas</span>
+        <span id="badgePlanStatus" class="badge badge-active">● Plano Ativo</span>
+      </div>
+
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:16px; margin-bottom:18px;">
+        <div style="background:var(--bg-input); border:1px solid var(--border); border-radius:8px; padding:12px 14px;">
+          <span style="font-size:12.5px; color:var(--text-muted); text-transform:uppercase; display:block;">Plano Atual</span>
+          <strong style="font-size:15px; color:#fff;" id="planName">Carregando...</strong>
+        </div>
+        <div style="background:var(--bg-input); border:1px solid var(--border); border-radius:8px; padding:12px 14px;">
+          <span style="font-size:12.5px; color:var(--text-muted); text-transform:uppercase; display:block;">Próximo Vencimento</span>
+          <strong style="font-size:15px; color:var(--accent);" id="planDue">Dia 10</strong>
+        </div>
+        <div style="background:var(--bg-input); border:1px solid var(--border); border-radius:8px; padding:12px 14px;">
+          <span style="font-size:12.5px; color:var(--text-muted); text-transform:uppercase; display:block;">Formato do Spot</span>
+          <strong style="font-size:15px; color:#fff;">15 segundos • Full HD</strong>
+        </div>
+      </div>
+
+      <div style="font-size:13px; color:var(--text-muted); margin-bottom:8px;">TVs onde seus anúncios estão sendo transmitidos:</div>
+      <div id="screensList" style="display:flex; gap:8px; flex-wrap:wrap;">
+        <!-- Lista de telas -->
+      </div>
+    </div>
+
+    <!-- ENVIAR NOVO ANÚNCIO / SPOT -->
+    <div class="card-panel">
+      <div class="panel-header">
+        <span class="panel-title">📤 Enviar Novo Anúncio para a TV</span>
+      </div>
+      <p style="font-size:13px; color:var(--text-muted); margin-bottom:16px;">
+        Deseja atualizar sua propaganda deste mês? Envie seu vídeo ou imagem abaixo. Assim que aprovado por nossa equipe, ele entrará na grade da sua TV automaticamente.
+      </p>
+
+      <form id="portalUploadForm" onsubmit="portal.submitMedia(event)">
+        <div class="form-group">
+          <label>Título ou Descrição da Campanha *</label>
+          <input type="text" id="portalMediaTitle" class="form-control" placeholder="Ex: Promoção de Natal 15s" required>
+        </div>
+
+        <div class="form-group">
+          <label>Arquivo de Vídeo (MP4) ou Imagem (JPG/PNG) *</label>
+          <input type="file" id="portalMediaFile" class="form-control" accept="video/mp4,video/webm,image/jpeg,image/png" required>
+          <span style="font-size:13px; color:var(--text-muted); margin-top:4px;">Recomendado: Vídeo Full HD (1080x1920 ou 1920x1080), até 15 segundos e máximo 100 MB.</span>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; margin-top:16px;">
+          <button type="submit" class="btn btn-primary" id="btnPortalSubmit">🚀 Enviar Anúncio para Liberação</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- HISTÓRICO DE MÍDIAS -->
+    <div class="card-panel">
+      <div class="panel-header">
+        <span class="panel-title">🎬 Mídias Enviadas e Status</span>
+      </div>
+      <div id="mediaHistoryList" style="display:flex; flex-direction:column; gap:10px;">
+        <!-- Carregado via JS -->
+      </div>
+    </div>
+
+  </div>
+
+  <script src="/js/portal.js"></script>
+</body>
+</html>

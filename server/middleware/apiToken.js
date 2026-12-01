@@ -64,6 +64,12 @@ function apiTokenAuth(req, res, next) {
   if (!row || row.revoked_at) {
     return res.status(401).json({ error: 'Invalid or revoked API token' });
   }
+  if (row.parent_token_id) {
+    const parent = db.prepare('SELECT revoked_at FROM api_tokens WHERE id = ?').get(row.parent_token_id);
+    if (!parent || parent.revoked_at) {
+      return res.status(401).json({ error: 'Invalid or revoked API token' });
+    }
+  }
   const user = db.prepare(
     'SELECT id, email, name, role, auth_provider, avatar_url, plan_id, email_alerts, must_change_password FROM users WHERE id = ?'
   ).get(row.user_id);
@@ -89,7 +95,7 @@ function apiTokenAuth(req, res, next) {
   // never take it from the request body. `|| 0` keeps it fail-safe for any row predating it.
   // #158: upload_folder_id (admin-set) confines agency uploads to a folder subtree; read from
   // the token row, never the request body. `|| null` keeps it fail-safe for pre-#158 rows.
-  req.apiToken = { id: row.id, prefix: row.prefix, name: row.name, workspace_id: row.workspace_id, auto_publish: row.auto_publish || 0, upload_folder_id: row.upload_folder_id || null };
+  req.apiToken = { id: row.id, prefix: row.prefix, name: row.name, workspace_id: row.workspace_id, auto_publish: row.auto_publish || 0, upload_folder_id: row.upload_folder_id || null, parent_token_id: row.parent_token_id || null };
   touchLastUsed(row.id);
   next();
 }

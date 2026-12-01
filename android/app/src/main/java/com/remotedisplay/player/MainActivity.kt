@@ -140,11 +140,6 @@ class MainActivity : AppCompatActivity() {
     private var screenshotStreamRunnable: Runnable? = null
     private var playbackStarted = false
 
-    // Multi-tap BACK/ESC for hidden settings menu.
-    // Collect taps in a 2-second window; on expiry: 2+ taps → PIN → settings (Exit lives there).
-    private val backTapTimes = mutableListOf<Long>()
-    private var backTapRunnable: Runnable? = null
-    private val TAP_WINDOW_MS = 1800L
     // Connection-failure auto-prompt threshold.
     private var failureBannerShown = false
 
@@ -2323,18 +2318,15 @@ class MainActivity : AppCompatActivity() {
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
-        // Don't exit the app on back press - this is a kiosk/signage app.
-        // Multi-tap detection is handled in dispatchKeyEvent.
-        Log.i("MainActivity", "Back press intercepted (kiosk mode)")
+        showExitDialog()
     }
 
-    // Multi-tap BACK/ESC detection — 2+ taps → PIN → settings (which holds Exit).
-    // Catches hardware BACK, D-pad BACK (KEYCODE_BACK=4), and ESC (111).
+    // Back press (hardware nav bar / TV remote BACK / ESC): ask before leaving.
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
             when (event.keyCode) {
                 KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> {
-                    handleBackTap()
+                    showExitDialog()
                     return true  // consume — never let the system handle it
                 }
                 KeyEvent.KEYCODE_M, KeyEvent.KEYCODE_H -> {
@@ -2356,31 +2348,7 @@ class MainActivity : AppCompatActivity() {
         return super.dispatchKeyEvent(event)
     }
 
-    private fun handleBackTap() {
-        val now = System.currentTimeMillis()
-        backTapTimes.add(now)
 
-        // Trim taps older than the window
-        while (backTapTimes.isNotEmpty() && now - backTapTimes.first() > TAP_WINDOW_MS) {
-            backTapTimes.removeAt(0)
-        }
-
-        // Cancel any pending evaluation and re-schedule
-        backTapRunnable?.let { handler.removeCallbacks(it) }
-        backTapRunnable = Runnable {
-            val count = backTapTimes.size
-            backTapTimes.clear()
-            when {
-                // #471: every multi-tap goes through the PIN. 3+ presses used to open the exit
-                // dialog directly, so anyone with a remote, a keyboard or the nav bar could close
-                // the kiosk - and 3 presses are easier to hit than exactly 2. Exit is still one
-                // item away, inside the PIN-gated settings menu.
-                count >= 2 -> showPinDialog()
-                // count == 1 → ignored (kiosk)
-            }
-        }
-        handler.postDelayed(backTapRunnable!!, TAP_WINDOW_MS)
-    }
 
     // Show a dialog containing a text field over the IMMERSIVE_STICKY fullscreen so the soft
     // keyboard actually attaches. A dialog shown over an immersive activity otherwise doesn't gain
@@ -2730,16 +2698,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun showExitDialog() {
         AlertDialog.Builder(this)
-            .setTitle(getString(R.string.settings_exit_title))
-            .setMessage(getString(R.string.settings_exit_confirm))
-            .setPositiveButton(getString(R.string.settings_exit_yes)) { _, _ ->
+            .setTitle(getString(R.string.settings_exit_back_title))
+            .setMessage(getString(R.string.settings_exit_back_confirm))
+            .setPositiveButton(getString(R.string.settings_exit_back_yes)) { _, _ ->
                 try {
                     wsService?.disconnect()
                     if (bound) { unbindService(connection); bound = false }
                 } catch (_: Exception) {}
                 finishAffinity()
             }
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(getString(R.string.settings_exit_back_no), null)
             .show()
     }
 

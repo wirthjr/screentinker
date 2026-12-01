@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gestão Comercial — ScreenTinker</title>
+  <script src="/js/theme-prime.js"></script>
+  <link rel="stylesheet" href="/css/variables.css">
+  <link rel="stylesheet" href="/css/reset.css">
+  <link rel="stylesheet" href="/css/main.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/gestao/css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <!-- LOGIN GATE DO GESTÃO -->
+  <div id="gestaoLoginOverlay" style="display:none;position:fixed;inset:0;z-index:9999;background:radial-gradient(circle at top,#111827,#0b0f19 80%);align-items:center;justify-content:center;padding:20px;">
+    <div class="card-panel" style="width:100%;max-width:400px;padding:28px;">
+      <h2 style="margin:0 0 6px;color:#fff;font-size:22px;">Acesso Restrito — Gestão Comercial</h2>
+      <p style="font-size:13.5px;color:#cbd5e1;margin:0 0 16px;">Entre com seu usuário e senha de administrador do ScreenTinker.</p>
+      <div id="gestaoLoginErr" style="display:none;background:rgba(185,28,28,.35);color:#fecaca;padding:10px 12px;border-radius:8px;font-size:13px;margin-bottom:12px;"></div>
+      <form onsubmit="app.login(event)">
+        <div class="form-group">
+          <label>E-mail *</label>
+          <input type="email" id="gestaoEmail" class="form-control" required placeholder="admin@empresa.com">
+        </div>
+        <div class="form-group" style="margin-top:10px;">
+          <label>Senha *</label>
+          <input type="password" id="gestaoPassword" class="form-control" required placeholder="••••••••">
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;margin-top:16px;">Entrar no Gestão</button>
+      </form>
+    </div>
+  </div>
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="brand-box">
+      <div class="brand-icon">📺</div>
+      <div class="brand-text">
+        <h1>ARCO INDOOR</h1>
+        <span>Mídia SaaS & AdManager</span>
+      </div>
+    </div>
+
+    <nav class="nav-menu">
+      <div class="nav-item active" data-tab="tab-dashboard">
+        <span>📊</span> Visão Geral & Faturamento
+      </div>
+      <div class="nav-item" data-tab="tab-clients">
+        <span>👥</span> Clientes / Anunciantes
+      </div>
+      <div class="nav-item" data-tab="tab-screens">
+        <span>📺</span> TVs & Ocupação da Grade
+      </div>
+      <div class="nav-item" data-tab="tab-media">
+        <span>🎬</span> Mídias & Publicação na TV
+      </div>
+      <div class="nav-item" data-tab="tab-invoices">
+        <span>💰</span> Financeiro & Cobrança
+      </div>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div>Banco: <strong>ScreenTinker Live</strong></div>
+      <div class="badge badge-active">● Conectado</div>
+      <a href="/app" class="btn btn-secondary btn-sm" style="margin-top:10px;width:100%;justify-content:center;">📺 Ir para Telas (/app)</a>
+      <button type="button" class="btn btn-secondary btn-sm" style="margin-top:6px;width:100%;" onclick="app.logout()">Sair</button>
+    </div>
+  </aside>
+
+  <!-- MAIN AREA -->
+  <main class="main-content">
+    <header class="topbar">
+      <div class="topbar-title">
+        <h2 id="pageTitle">Painel de Gestão Comercial</h2>
+        <p id="pageSub">Métricas de Faturamento, Clientes e Grade de Exibição das TVs</p>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn btn-secondary" onclick="app.refreshAll()">🔄 Atualizar</button>
+        <button class="btn btn-primary" onclick="app.openNewClientModal()">➕ Novo Cliente / Anunciante</button>
+      </div>
+    </header>
+
+    <div class="container">
+      
+      <!-- ============================================== -->
+      <!-- TAB 1: DASHBOARD & FATURAMENTO -->
+      <!-- ============================================== -->
+      <section id="tab-dashboard" class="tab-content">
+        <!-- KPIs -->
+        <div class="kpi-grid">
+          <div class="kpi-card accent">
+            <span class="kpi-label">MRR (Receita Recorrente)</span>
+            <div class="kpi-value" id="kpiMrr">R$ 0,00</div>
+            <span class="kpi-sub">Total de mensalidades ativas</span>
+          </div>
+          <div class="kpi-card green">
+            <span class="kpi-label">Clientes Ativos</span>
+            <div class="kpi-value" id="kpiActiveClients">0</div>
+            <span class="kpi-sub"><span id="kpiTotalClients">0</span> cadastrados no total</span>
+          </div>
+          <div class="kpi-card blue">
+            <span class="kpi-label">Telas / TVs na Rede</span>
+            <div class="kpi-value" id="kpiDevices">0</div>
+            <span class="kpi-sub">Dispositivos conectados</span>
+          </div>
+          <div class="kpi-card red">
+            <span class="kpi-label">Atrasados / Pendentes</span>
+            <div class="kpi-value" id="kpiOverdue">0</div>
+            <span class="kpi-sub">Faturas aguardando cobrança</span>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 20px; margin-top: 20px;">
+          <!-- Gráfico de Receita -->
+          <div class="card-panel">
+            <div class="panel-header">
+              <span class="panel-title">📈 Evolução da Receita Mensal</span>
+            </div>
+            <div style="height: 260px;">
+              <canvas id="revenueChart"></canvas>
+            </div>
+          </div>
+
+          <!-- Próximos Vencimentos -->
+          <div class="card-panel">
+            <div class="panel-header">
+              <span class="panel-title">⏰ Próximos Vencimentos</span>
+            </div>
+            <div id="upcomingInvoicesList" style="display:flex; flex-direction:column; gap:12px;">
+              <!-- Carregado dinamicamente -->
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================== -->
+      <!-- TAB 2: CLIENTES / ANUNCIANTES -->
+      <!-- ============================================== -->
+      <section id="tab-clients" class="tab-content" style="display:none;">
+        <div class="card-panel">
+          <div class="panel-header">
+            <div>
+              <span class="panel-title">👥 Carteira de Clientes Anunciantes</span>
+              <p style="font-size:13px; color:var(--text-muted); margin-top:4px;">Gerencie dados de contato, contratos, status de pagamento e envio de mídias.</p>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <input type="text" id="clientSearchInput" class="search-input" placeholder="🔍 Buscar por nome, empresa, e-mail ou WhatsApp..." onkeyup="app.filterClients()">
+            <select id="clientStatusFilter" class="select-filter" onchange="app.filterClients()">
+              <option value="all">Todos os Status</option>
+              <option value="active">Ativos</option>
+              <option value="pending_media">Aguardando Mídia</option>
+              <option value="overdue">Em Atraso</option>
+              <option value="inactive">Inativos</option>
+            </select>
+          </div>
+
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Cliente / Razão Social</th>
+                <th>Contato / WhatsApp</th>
+                <th>Plano Contratado</th>
+                <th>Mensalidade</th>
+                <th>Telas Vinculadas</th>
+                <th>Status</th>
+                <th style="text-align:right;">Ações Rápidas</th>
+              </tr>
+            </thead>
+            <tbody id="clientsTableBody">
+              <!-- Linhas preenchidas via JS -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ============================================== -->
+      <!-- TAB 3: TELAS & OCUPAÇÃO DA GRADE -->
+      <!-- ============================================== -->
+      <section id="tab-screens" class="tab-content" style="display:none;">
+        <div class="panel-header" style="margin-bottom: 20px;">
+          <div>
+            <span class="panel-title" style="font-size:18px;">📺 TVs da Rede e Ocupação de Spots</span>
+            <p style="font-size:13px; color:var(--text-muted); margin-top:4px;">Dispositivos gerenciados pelo ScreenTinker e sua grade de anunciantes contratados.</p>
+          </div>
+        </div>
+
+        <div id="screensGrid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px;">
+          <!-- Carregado dinamicamente -->
+        </div>
+      </section>
+
+      <!-- ============================================== -->
+      <!-- TAB 4: MÍDIAS & PUBLICAÇÃO NA TV -->
+      <!-- ============================================== -->
+      <section id="tab-media" class="tab-content" style="display:none;">
+        <div class="card-panel">
+          <div class="panel-header">
+            <div>
+              <span class="panel-title">🎬 Central de Mídias e Spots Comerciais</span>
+              <p style="font-size:13px; color:var(--text-muted); margin-top:4px;">Suba criativos de vídeo/imagem e publique diretamente na TV do cliente sem complicação.</p>
+            </div>
+            <button class="btn btn-primary" onclick="app.openUploadModal()">📤 Fazer Upload de Novo Spot</button>
+          </div>
+
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Prévia / Título</th>
+                <th>Cliente</th>
+                <th>Formato / Tamanho</th>
+                <th>Duração</th>
+                <th>TV / Playlist Alvo</th>
+                <th>Status na Tela</th>
+                <th style="text-align:right;">Publicação</th>
+              </tr>
+            </thead>
+            <tbody id="mediaTableBody">
+              <!-- Carregado dinamicamente -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ============================================== -->
+      <!-- TAB 5: FINANCEIRO & COBRANÇA -->
+      <!-- ============================================== -->
+      <section id="tab-invoices" class="tab-content" style="display:none;">
+        <div class="card-panel">
+          <div class="panel-header">
+            <div>
+              <span class="panel-title">💰 Controle de Mensalidades & Cobranças</span>
+              <p style="font-size:13px; color:var(--text-muted); margin-top:4px;">Acompanhe recebimentos, registre pagamentos e envie lembretes via WhatsApp com 1 clique.</p>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <select id="invoiceStatusFilter" class="select-filter" onchange="app.filterInvoices()">
+              <option value="all">Todas as Faturas</option>
+              <option value="pending">Pendentes</option>
+              <option value="paid">Pagas</option>
+              <option value="overdue">Vencidas</option>
+            </select>
+          </div>
+
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Cliente / Razão Social</th>
+                <th>Descrição</th>
+                <th>Valor</th>
+                <th>Vencimento</th>
+                <th>Status</th>
+                <th>Pagamento</th>
+                <th style="text-align:right;">Ações</th>
+              </tr>
+            </thead>
+            <tbody id="invoicesTableBody">
+              <!-- Carregado dinamicamente -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- ============================================== -->
+  <!-- MODAL: NOVO CLIENTE / ANUNCIANTE -->
+  <!-- ============================================== -->
+  <div id="modalClient" class="modal-overlay">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modalClientTitle">Novo Cliente Anunciante</h3>
+        <button class="close-btn" onclick="app.closeModal('modalClient')">&times;</button>
+      </div>
+
+      <form id="formClient" onsubmit="app.saveClient(event)">
+        <input type="hidden" id="clientId">
+        
+        <div class="form-grid">
+          <div class="form-group full">
+            <label>Nome do Responsável / Contato *</label>
+            <input type="text" id="clientName" class="form-control" placeholder="Ex: Carlos Alberto Silva" required>
+          </div>
+
+          <div class="form-group">
+            <label>Empresa / Razão Social</label>
+            <input type="text" id="clientCompany" class="form-control" placeholder="Ex: Ótica Visão Mais">
+          </div>
+
+          <div class="form-group">
+            <label>CPF ou CNPJ</label>
+            <input type="text" id="clientDocument" class="form-control" placeholder="00.000.000/0001-00">
+          </div>
+
+          <div class="form-group">
+            <label>WhatsApp (com DDD) *</label>
+            <input type="text" id="clientWhatsapp" class="form-control" placeholder="(51) 99999-9999" required>
+          </div>
+
+          <div class="form-group">
+            <label>E-mail de Acesso ao Portal *</label>
+            <input type="email" id="clientEmail" class="form-control" placeholder="cliente@empresa.com.br">
+          </div>
+
+          <div class="form-group">
+            <label>Senha de Acesso ao Portal <small style="color:var(--text-muted)">(mín. 6 caracteres)</small></label>
+            <input type="password" id="clientPortalPassword" class="form-control" placeholder="Definir ou alterar senha">
+          </div>
+
+          <div class="form-group full" style="display:flex;align-items:center;gap:8px;">
+            <input type="checkbox" id="clientAutoPublish" style="width:auto;">
+            <label for="clientAutoPublish" style="margin:0;cursor:pointer;">Publicação direta nas TVs (sem precisar da minha aprovação a cada envio)</label>
+          </div>
+
+          <div class="form-group">
+            <label>Nome do Plano</label>
+            <input type="text" id="contractPlan" class="form-control" value="Spot 15s Individual">
+          </div>
+
+          <div class="form-group">
+            <label>Valor da Mensalidade (R$) *</label>
+            <input type="number" step="0.01" id="contractPrice" class="form-control" value="150.00" required>
+          </div>
+
+          <div class="form-group">
+            <label>Dia do Vencimento (1 a 31) *</label>
+            <input type="number" min="1" max="31" id="contractDueDay" class="form-control" value="10" required>
+          </div>
+
+          <div class="form-group">
+            <label>Status Inicial</label>
+            <select id="clientStatus" class="form-control">
+              <option value="active">Ativo (Veiculando)</option>
+              <option value="pending_media">Aguardando Envio de Mídia</option>
+              <option value="overdue">Em Atraso</option>
+              <option value="inactive">Inativo</option>
+            </select>
+          </div>
+
+          <div class="form-group full">
+            <label>TVs Contratadas (Selecione em quais telas o anúncio será exibido)</label>
+            <div id="deviceCheckboxes" class="checkbox-group">
+              <!-- Populado com as TVs do ScreenTinker -->
+            </div>
+          </div>
+
+          <div class="form-group full">
+            <label>Observações Contratuais</label>
+            <textarea id="clientNotes" class="form-control" rows="2" placeholder="Detalhes do contrato, condições especiais..."></textarea>
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:20px; border-top:1px solid var(--border); padding-top:16px;">
+          <button type="button" class="btn btn-secondary" onclick="app.closeModal('modalClient')">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar Cliente e Contrato</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============================================== -->
+  <!-- MODAL: UPLOAD DE MÍDIA -->
+  <!-- ============================================== -->
+  <div id="modalUpload" class="modal-overlay">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Upload de Anúncio / Spot Comercial</h3>
+        <button class="close-btn" onclick="app.closeModal('modalUpload')">&times;</button>
+      </div>
+
+      <form id="formUpload" onsubmit="app.uploadMedia(event)">
+        <div class="form-group">
+          <label>Selecione o Cliente / Anunciante *</label>
+          <select id="uploadClientId" class="form-control" required onchange="app.onUploadClientChange()">
+            <!-- Populado via JS -->
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>Título / Identificação do Spot *</label>
+          <input type="text" id="uploadTitle" class="form-control" placeholder="Ex: Campanha Black Friday 15s" required>
+        </div>
+
+        <div class="form-group">
+          <label>Arquivo de Vídeo (MP4) ou Imagem (JPG/PNG) *</label>
+          <input type="file" id="uploadFile" class="form-control" accept="video/mp4,video/webm,image/jpeg,image/png" required>
+        </div>
+
+        <div class="form-group">
+          <label>Duração do Spot na Tela (Segundos)</label>
+          <input type="number" id="uploadDuration" class="form-control" value="15" min="5" max="60">
+        </div>
+
+        <div class="form-group">
+          <label>Publicar Direto na TV / Playlist Alvo:</label>
+          <select id="uploadPlaylistId" class="form-control">
+            <!-- Populado com Playlists do ScreenTinker -->
+          </select>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:20px;">
+          <button type="button" class="btn btn-secondary" onclick="app.closeModal('modalUpload')">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="btnUploadSubmit">Enviar e Processar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============================================== -->
+  <!-- MODAL: FICHA DETALHADA DO CLIENTE -->
+  <!-- ============================================== -->
+  <div id="modalClientDetail" class="modal-overlay">
+    <div class="modal-card" style="max-width: 680px;">
+      <div class="modal-header">
+        <h3 id="detailClientName">Ficha do Cliente</h3>
+        <button class="close-btn" onclick="app.closeModal('modalClientDetail')">&times;</button>
+      </div>
+
+      <div id="detailContent">
+        <!-- Renderizado dinamicamente -->
+      </div>
+    </div>
+  </div>
+
+  <script src="/gestao/js/app.js"></script>
+</body>
+</html>
