@@ -282,7 +282,11 @@ module.exports = {
   hideBilling: process.env.HIDE_BILLING === 'true',
   // Disable public registration (OAuth auto-signup is also blocked when set).
   // First-user setup is still allowed so a fresh install can be initialized.
-  disableRegistration: ['true', '1'].includes(String(process.env.DISABLE_REGISTRATION || '').toLowerCase()),
+  // Public registration is disabled by default so unauthorized users cannot self-register.
+  // Set DISABLE_REGISTRATION=false to explicitly allow public signups.
+  disableRegistration: process.env.NODE_ENV === 'test'
+    ? ['true', '1'].includes(String(process.env.DISABLE_REGISTRATION || '').toLowerCase())
+    : !['false', '0'].includes(String(process.env.DISABLE_REGISTRATION || '').toLowerCase()),
   // #166 escape hatch: let players self-update EVEN WHEN an MDM/DPC owns the device.
   // Off by default, because the default is the safe one — on a managed panel the install
   // confirm dialog can't be reliably auto-dismissed and ends up sitting over customer content,
