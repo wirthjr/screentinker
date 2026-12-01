@@ -173,6 +173,15 @@ function validateQueueWidget(type, config, workspaceId) {
   return ok ? null : 'That queue is not in this workspace.';
 }
 
+// A Curbside widget may only show a location of its OWN workspace, for the same reason.
+function validateCurbsideWidget(type, config, workspaceId) {
+  if (type !== 'curbside') return null;
+  const id = config && config.location_id;
+  if (!id) return null;   // an unconfigured widget shows its empty text
+  const ok = workspaceId && db.prepare('SELECT 1 FROM curbside_locations WHERE id = ? AND workspace_id = ?').get(String(id), workspaceId);
+  return ok ? null : 'That curbside location is not in this workspace.';
+}
+
 // Validate ISO date string format
 function safeDateString(d) {
   if (!d) return '';
@@ -222,7 +231,7 @@ router.post('/', (req, res) => {
   if (tzErr) return res.status(400).json({ error: tzErr });
   const feedErr = rssFeedCredentialsError(widget_type, config);
   if (feedErr) return res.status(400).json({ error: feedErr });
-  let storedConfig = config;
+  let storedConfig = cleanRssConfig(widget_type, config);
   if (widget_type === 'cloud-doc') {
     const cd = cloudDocConfig(config);
     if (cd.error) return res.status(400).json({ error: cd.error });
@@ -242,6 +251,8 @@ router.post('/', (req, res) => {
   if (roomErr) return res.status(400).json({ error: roomErr });
   const queueErr = validateQueueWidget(widget_type, config, req.workspaceId);
   if (queueErr) return res.status(400).json({ error: queueErr });
+  const curbErr = validateCurbsideWidget(widget_type, config, req.workspaceId);
+  if (curbErr) return res.status(400).json({ error: curbErr });
 
   const id = uuidv4();
   db.prepare('INSERT INTO widgets (id, user_id, workspace_id, widget_type, name, config) VALUES (?, ?, ?, ?, ?, ?)')
@@ -398,6 +409,7 @@ router.put('/:id', (req, res) => {
   if (tzErr) return res.status(400).json({ error: tzErr });
   const feedErr = rssFeedCredentialsError(widget.widget_type, config);
   if (feedErr) return res.status(400).json({ error: feedErr });
+  config = cleanRssConfig(widget.widget_type, config);
   if (widget.widget_type === 'cloud-doc' && config) {
     const cd = cloudDocConfig(config);
     if (cd.error) return res.status(400).json({ error: cd.error });
@@ -417,6 +429,8 @@ router.put('/:id', (req, res) => {
   if (roomErr) return res.status(400).json({ error: roomErr });
   const queueErr = config ? validateQueueWidget(widget.widget_type, config, widget.workspace_id) : null;
   if (queueErr) return res.status(400).json({ error: queueErr });
+  const curbErr = config ? validateCurbsideWidget(widget.widget_type, config, widget.workspace_id) : null;
+  if (curbErr) return res.status(400).json({ error: curbErr });
 
   /*
    * Approval on: the edit becomes a DRAFT. Players keep rendering `config` (their rev is
@@ -765,7 +779,7 @@ function renderLegacyRSS(c, snapshot = null) {
   const news = require('../lib/news-feed');
   const source = snapshot || (r.feedUrl ? news.peek(r.feedUrl, r.mode) : null);
   const payload = source ? news.screenPayload(source, { max: r.maxItems, images: false }) : null;
-  const items = payload && Array.isArray(payload.items) ? payload.items : [];
+  const items = [...r.messages.map((m) => ({ title: m.text })), ...(payload && Array.isArray(payload.items) ? payload.items : [])];
   const body = items.map((item) => `<div class="st-news">${escapeHtml(String(item.title || ''))}${item.summary ? `<div class="st-note">${escapeHtml(String(item.summary))}</div>` : ''}</div>`).join('');
   return legacyStaticPage('News', body || '<div class="st-empty">Waiting for feed data…</div>', c);
 }
@@ -859,9 +873,12 @@ function renderLegacyLinkedWidget(linked, opts) {
   };
   // Linked widgets must use the saved widget's resolvers, not the preview
   // switch: templates otherwise lose their images, fonts and data bindings.
+  // ⚠️ Returns the whole { html, csp }, not .html: /render is CSP-exempt in server.js, so
+  // without the template's own `sandbox allow-scripts` CSP the author's JS would run
+  // top-level on the dashboard origin from a public URL. The caller must apply out.csp.
   if (widget.widget_type === 'template') return require('../lib/templates/widget').renderTemplateWidget(widget, {
     origin: opts.origin, resolveImage: common.resolveImage, resolveFont: common.resolveFont, resolveData: common.resolveData,
-  }).html;
+  });
   if (widget.widget_type === 'cap_alert') {
     const feed = config.feed_id && db.prepare('SELECT * FROM cap_feeds WHERE id = ? AND workspace_id = ?').get(config.feed_id, widget.workspace_id);
     return require('../lib/cap/card').renderCard(feed ? require('../lib/cap/feeds').liveAlerts(db, feed) : [], { title: feed ? feed.name : 'Emergency alert' });
@@ -905,6 +922,8 @@ function renderWidgetHtml(type, config, opts = {}) {
     case 'camera': return renderCamera(config, opts);
     // Only reached by the editor's Preview (a sample number, no polling): a saved widget's /render is handled above.
     case 'queue': return require('../lib/queue/widget').renderQueueWidget({ config });
+    // Only reached by the editor's Preview (sample rows, no polling): a saved widget's /render is handled above.
+    case 'curbside': return require('../lib/curbside/widget').renderCurbsideWidget({ config });
     // Only reached by the editor's Preview: a saved widget's /render is handled above.
     case 'bi-dashboard': return require('../lib/bi/widget').previewHtml(config);
     /*
@@ -1143,6 +1162,26 @@ router.get('/:id/render', async (req, res) => {
     return res.send(qw.renderQueueWidget({ widgetId: widget.id, origin, config, initial }));
   }
   /*
+   * Curbside pickup (lib/curbside/widget.js): the page holds only the widget's look; the cars and the
+   * location's labels come from /curbside.json below. Same sandbox and connect-src as the queue widget.
+   */
+  if (widget.widget_type === 'curbside') {
+    const origin = `${req.protocol}://${req.get('host')}`;
+    const cw = require('../lib/curbside/widget');
+    res.setHeader('Content-Security-Policy', cw.renderCsp(origin));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    if (req.query.rev) res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+    // A rev-pinned copy is cached for a year, so it carries no list; an uncached one starts with it.
+    let initial = null;
+    if (!req.query.rev && config.location_id) {
+      const cs = require('../lib/curbside/service');
+      const loc = db.prepare('SELECT * FROM curbside_locations WHERE id = ? AND workspace_id = ?').get(String(config.location_id), widget.workspace_id);
+      if (loc) initial = cs.widgetState(db, cs.current(db, loc));
+    }
+    return res.send(cw.renderCurbsideWidget({ widgetId: widget.id, origin, config, initial }));
+  }
+  /*
    * The news widget (renderRSS): items and pictures come from this server only, and its policy says
    * so — a screen showing headlines contacts no publisher and no feed service.
    */
@@ -1187,7 +1226,16 @@ router.get('/:id/render', async (req, res) => {
       if (linked.widget.widget_type === 'rss') {
         return legacyRssSnapshot(linked.config).then((snapshot) => res.send(renderLegacyRSS(linked.config, snapshot)));
       }
-      return Promise.resolve(renderLegacyLinkedWidget(linked, renderOpts)).then((html) => res.send(html));
+      return Promise.resolve(renderLegacyLinkedWidget(linked, renderOpts)).then((out) => {
+        if (out && typeof out === 'object') {
+          // A linked template: same headers as the direct template render above.
+          res.setHeader('Content-Security-Policy', out.csp);
+          res.setHeader('X-Content-Type-Options', 'nosniff');
+          res.setHeader('Referrer-Policy', 'no-referrer');
+          return res.send(out.html);
+        }
+        return res.send(out);
+      });
     }
   }
   if (widget.widget_type === 'weather' && req.query.compat === 'sssp1228') {
@@ -1321,6 +1369,30 @@ router.get('/:id/queue.json', (req, res) => {
   const rev = svc.revOf(q);
   if (typeof req.query.rev === 'string' && req.query.rev === rev) return res.json({ rev, unchanged: true });
   res.json(svc.widgetState(q));
+});
+
+/*
+ * What a Curbside widget polls (lib/curbside/widget.js): its location's open arrivals as order number,
+ * spot and status (never the customer's note), the location's widget labels and two counters for the
+ * chime. Public and CORS-open like queue.json; no tokens, no client ids. `?rev=` that matches answers
+ * {unchanged:true}. A missing widget, location or wrong type is a 404 the widget treats like any
+ * failed poll: it keeps the last list it had.
+ */
+router.get('/:id/curbside.json', (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  const widget = db.prepare('SELECT id, workspace_id, widget_type, config FROM widgets WHERE id = ?').get(req.params.id);
+  if (!widget || widget.widget_type !== 'curbside') return res.status(404).json({ error: 'Not a curbside widget' });
+  let cfg = {};
+  try { cfg = JSON.parse(widget.config || '{}'); } catch { cfg = {}; }
+  const cs = require('../lib/curbside/service');
+  let loc = cfg.location_id ? db.prepare('SELECT * FROM curbside_locations WHERE id = ? AND workspace_id = ?').get(String(cfg.location_id), widget.workspace_id) : null;
+  if (!loc) return res.status(404).json({ error: 'No location' });
+  loc = cs.current(db, loc);
+  const rev = cs.revOf(loc);
+  if (typeof req.query.rev === 'string' && req.query.rev === rev) return res.json({ rev, unchanged: true });
+  res.json(cs.widgetState(db, loc));
 });
 
 // Latest frame-rate telemetry per widget, reported by the diag-smoothness widget running on a device.
@@ -2166,6 +2238,37 @@ ${weatherScript}
  * `<` escaped and is put on screen with textContent. ES5 on purpose: the page also runs on old
  * player WebViews (the legacy player).
  */
+/*
+ * The news widget's OWN MESSAGES: free text an operator types ("Elevator out of service"), shown
+ * before the feed's headlines, or on their own when no feed is chosen. Each may carry `until` (epoch
+ * ms): from then on it is not shown, on the server's render AND on a screen that is already playing
+ * it (the page drops it on its own clock), so a temporary notice cannot outstay its welcome.
+ * Text is data like a feed title: it reaches the page as JSON and goes on screen via textContent.
+ */
+const OWN_MESSAGES_MAX = 20;
+const OWN_MESSAGE_CHARS = 300;
+function ownMessages(list, { now = Date.now(), keepExpired = false } = {}) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const m of list) {
+    if (out.length >= OWN_MESSAGES_MAX) break;
+    if (!m || typeof m !== 'object') continue;
+    const text = typeof m.text === 'string' ? m.text.replace(/\s+/g, ' ').trim().slice(0, OWN_MESSAGE_CHARS) : '';
+    if (!text) continue;
+    const u = Number(m.until);
+    const until = Number.isFinite(u) && u > 0 ? Math.round(u) : null;
+    if (until && until <= now && !keepExpired) continue;
+    out.push({ text, until });
+  }
+  return out;
+}
+
+// Saved as cleaned (expired ones kept, so the editor can show them as expired).
+function cleanRssConfig(type, config) {
+  if (type !== 'rss' || !config || typeof config !== 'object' || Array.isArray(config) || config.messages === undefined) return config;
+  return { ...config, messages: ownMessages(config.messages, { keepExpired: true }) };
+}
+
 function rssConfig(c) {
   const feedUrl = typeof c.feed_url === 'string' ? c.feed_url.trim().slice(0, 2000) : '';
   return {
@@ -2177,6 +2280,7 @@ function rssConfig(c) {
     intervalSec: Math.max(3, Math.min(300, Math.round(safeNumber(c.interval_sec, 10)) || 10)),
     showImages: c.show_images !== false,
     fontSize: Math.max(8, Math.min(400, safeNumber(c.font_size, 24))),
+    messages: ownMessages(c.messages),
   };
 }
 
@@ -2218,12 +2322,14 @@ function renderRSS(c, opts = {}) {
     url: itemsUrl ? `${itemsUrl}&n=${r.maxItems}` : '',
     layout: r.layout, speed: r.scrollSpeedSec, interval: r.intervalSec * 1000, images, font: r.fontSize,
     seed: seed ? seed.items : null,
+    own: r.messages.map((m) => ({ t: m.text, u: m.until })),
   };
   const fg = safeCss(c.color, '#FFF');
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
   * { margin:0; padding:0; box-sizing:border-box; }
   body { background:${safeCss(c.background, 'transparent')}; color:${fg}; height:100vh; overflow:hidden; font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
   .ticker { display:flex; align-items:center; height:100%; white-space:nowrap; position:relative; will-change:transform; }
+  .ticker .set { display:flex; align-items:center; flex:none; }
   .item { display:inline-block; padding:0 40px; font-size:${r.fontSize}px; color:${fg}; }
   .item .title { font-weight:600; }
   #root { position:relative; height:100%; }
@@ -2247,7 +2353,15 @@ function renderRSS(c, opts = {}) {
   var cfg = JSON.parse(document.getElementById('cfg').textContent);
   var root = document.getElementById('root');
   var items = cfg.seed;
+  var own = cfg.own || [];
+  var shown = [], ownShown = 0;
   var anim = null, rot = null, cycleTimer = null, idx = 0;
+  // Own messages still in date, on this screen's clock (an expired one drops off without a reload).
+  function liveOwn() {
+    var now = Date.now(), out = [];
+    for (var i = 0; i < own.length; i++) if (!own[i].u || own[i].u > now) out.push({ title: own[i].t });
+    return out;
+  }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
   function message(text) { stop(); root.innerHTML = ''; root.appendChild(el('div', 'msg', text)); }
   function stop() {
@@ -2271,45 +2385,45 @@ function renderRSS(c, opts = {}) {
   /* Ticker. scroll_speed calibrates a constant px/sec (one viewport width per scroll_speed seconds),
      and the duration is derived from the strip's real width, so a long feed takes proportionally
      longer instead of being dragged past too fast to read. */
+  /*
+   * A seamless loop. One SET of the items is repeated until the copies cover the screen, and the strip
+   * moves left by exactly one set's width per loop: at the restart the next copy sits where the first
+   * one began, so the jump is invisible. (Scrolling one set in from the right edge and all the way off
+   * the left left the screen black between loops, for seconds with a short message.) Same speed as
+   * before: cfg.speed is the seconds a point takes to cross the screen.
+   */
   function ticker() {
     stop();
     root.innerHTML = '';
     var strip = el('div', 'ticker');
-    function addItems() {
-      for (var i = 0; i < items.length; i++) {
-        var it = el('div', 'item');
-        if (cfg.images && items[i].image) {
-          var tp = el('span', 'tp'); var th = Math.round(cfg.font * 1.7);
-          tp.style.height = th + 'px'; tp.style.width = Math.round(th * 16 / 9) + 'px';
-          tp.style.backgroundImage = 'url("' + String(items[i].image).replace(/["\\\\\\r\\n]/g, '') + '")';
-          it.appendChild(tp);
-        }
-        it.appendChild(el('span', 'title', items[i].title)); strip.appendChild(it);
-        strip.appendChild(el('div', 'item sep', '\u2022'));
+    var first = el('div', 'set');
+    for (var i = 0; i < shown.length; i++) {
+      var it = el('div', 'item');
+      if (cfg.images && shown[i].image) {
+        var tp = el('span', 'tp'); var th = Math.round(cfg.font * 1.7);
+        tp.style.height = th + 'px'; tp.style.width = Math.round(th * 16 / 9) + 'px';
+        tp.style.backgroundImage = 'url("' + String(shown[i].image).replace(/["\\\\\\r\\n]/g, '') + '")';
+        it.appendChild(tp);
       }
+      it.appendChild(el('span', 'title', shown[i].title)); first.appendChild(it);
+      first.appendChild(el('div', 'item sep', '\\u2022'));
     }
-    addItems();
+    strip.appendChild(first);
     root.appendChild(strip);
-    requestAnimationFrame(function () {
-      var vw = root.clientWidth || window.innerWidth || 1920;
-      var w = strip.scrollWidth;
-      if (w <= 0) w = Math.max(1200, items.length * 400);
-      var maxLoops = 20;
-      while (strip.scrollWidth < (w + vw + 200) && maxLoops-- > 0) {
-        addItems();
-      }
-      var pxPerSec = Math.max(10, vw / Math.max(1, cfg.speed));
-      var ms = Math.max(5000, (w / pxPerSec) * 1000);
-      cycleTimer = setTimeout(notifyCycleEnd, ms);
-      if (strip.animate) {
-        anim = strip.animate([{ transform: 'translateX(0px)' }, { transform: 'translateX(-' + w + 'px)' }], { duration: ms, iterations: Infinity, easing: 'linear' });
-      } else {
-        var st = document.createElement('style');
-        st.textContent = '@keyframes stt{from{transform:translateX(0px)}to{transform:translateX(-' + w + 'px)}}';
-        root.appendChild(st);
-        strip.style.animation = 'stt ' + (ms / 1000) + 's linear infinite';
-      }
-    });
+    var vw = window.innerWidth, w = first.offsetWidth || first.scrollWidth;
+    if (!w) return;
+    var copies = Math.min(50, Math.ceil(vw / w) + 1);
+    for (var c = 1; c < copies; c++) strip.appendChild(first.cloneNode(true));
+    var ms = Math.max(1000, (w / (vw / cfg.speed)) * 1000);
+    cycleTimer = setTimeout(notifyCycleEnd, ms);
+    if (strip.animate) {
+      anim = strip.animate([{ transform: 'translateX(0px)' }, { transform: 'translateX(-' + w + 'px)' }], { duration: ms, iterations: Infinity, easing: 'linear' });
+    } else {
+      var st = document.createElement('style');
+      st.textContent = '@keyframes stt{from{transform:translateX(0px)}to{transform:translateX(-' + w + 'px)}}';
+      root.appendChild(st);
+      strip.style.animation = 'stt ' + (ms / 1000) + 's linear infinite';
+    }
   }
 
   /* Headlines: one story at a time, its picture beside (or above, in portrait) the words. */
@@ -2324,13 +2438,13 @@ function renderRSS(c, opts = {}) {
     stop();
     root.innerHTML = '';
     var cards = [];
-    for (var i = 0; i < items.length; i++) {
+    for (var i = 0; i < shown.length; i++) {
       var c = el('div', 'hl');
-      if (cfg.images && items[i].image) { var p = el('div', 'pic'); p.style.backgroundImage = 'url("' + String(items[i].image).replace(/["\\\\\\r\\n]/g, '') + '")'; c.appendChild(p); }
+      if (cfg.images && shown[i].image) { var p = el('div', 'pic'); p.style.backgroundImage = 'url("' + String(shown[i].image).replace(/["\\\\\\r\\n]/g, '') + '")'; c.appendChild(p); }
       var tx = el('div', 'txt');
-      tx.appendChild(el('div', 't', items[i].title));
-      if (items[i].summary) tx.appendChild(el('div', 's', items[i].summary));
-      var w = when(items[i].published); if (w) tx.appendChild(el('div', 'w', w));
+      tx.appendChild(el('div', 't', shown[i].title));
+      if (shown[i].summary) tx.appendChild(el('div', 's', shown[i].summary));
+      var w = when(shown[i].published); if (w) tx.appendChild(el('div', 'w', w));
       c.appendChild(tx); root.appendChild(c); cards.push(c);
     }
     idx = 0;
@@ -2346,14 +2460,18 @@ function renderRSS(c, opts = {}) {
   }
 
   function draw() {
-    if (!items || !items.length) { message(items ? 'No items' : 'Feed unavailable'); return; }
+    var mine = liveOwn();
+    ownShown = mine.length;
+    shown = mine.concat(items || []);
+    if (!shown.length) { message(!cfg.url ? 'No feed chosen' : items ? 'No items' : 'Feed unavailable'); return; }
     if (cfg.layout === 'headlines') headlines(); else ticker();
   }
   function load() {
-    if (!cfg.url) { message('No feed chosen'); return; }
+    // No feed: own messages only. Draw once; redrawing every 5 minutes restarted the scroll mid-message.
+    if (!cfg.url) { if (!items) { items = []; draw(); } return; }
     var x = new XMLHttpRequest();
     var done = false;
-    function keep() { if (done) return; done = true; if (!items) message('Feed unavailable'); }
+    function keep() { if (done) return; done = true; if (!items) draw(); }
     try {
       x.open('GET', cfg.url, true);
       x.timeout = 30000;
@@ -2370,13 +2488,12 @@ function renderRSS(c, opts = {}) {
       x.send();
     } catch (e) { keep(); }
   }
-  if (items && items.length) {
-    draw();
-  } else {
-    load();
-  }
-  window.addEventListener('resize', function () { if (items && items.length && cfg.layout !== 'headlines') ticker(); });
+  if (items || own.length) draw();
+  window.addEventListener('resize', function () { if (shown.length && cfg.layout !== 'headlines') ticker(); });
+  load();
   setInterval(load, 300000);
+  // Redraw only when an own message has just expired (a redraw restarts the scroll).
+  if (own.length) setInterval(function () { if (liveOwn().length !== ownShown) draw(); }, 15000);
 })();
 </script></body></html>`;
 }
@@ -3388,6 +3505,7 @@ function renderDiagSmoothness(config) {
 
 module.exports = router;
 module.exports.renderWidgetHtml = renderWidgetHtml;
+module.exports.ownMessages = ownMessages;
 module.exports.renderLegacyRoomDisplay = renderLegacyRoomDisplay;
 module.exports.renderLegacySocial = renderLegacySocial;
 module.exports.dataResolverFor = dataResolverFor;

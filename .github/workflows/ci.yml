@@ -226,7 +226,7 @@ jobs:
       # gradle-wrapper.jar is a checked-in binary that every ./gradlew run executes. Verify it is a
       # genuine Gradle release before anything runs it (OpenSSF Scorecard: Binary-Artifacts).
       - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
@@ -277,6 +277,14 @@ jobs:
 
       - name: Licence gate
         run: node scripts/license-check.js --sbom sbom/screentinker-server.cdx.json
+
+      # OWASP A06 (vulnerable and outdated components). Production deps only, for the same reason
+      # as the licence gate. High or critical fails the build. When an upstream advisory lands with
+      # no fixed release yet, the answer is an `overrides` entry or a reviewed exception, not
+      # lowering this level (see the jimp/zod case, 2026-11-22, fixed by jimp 1.7.0).
+      - name: npm audit (production deps, high and above)
+        working-directory: server
+        run: npm audit --omit=dev --audit-level=high
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

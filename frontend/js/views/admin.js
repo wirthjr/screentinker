@@ -1,10 +1,10 @@
 import { api } from '../api.js';
 import { mountPromotionsAdmin } from '../components/promotions-admin.js';
 import { showToast } from '../components/toast.js';
-import { esc, isPlatformAdmin } from '../utils.js';
+import { esc, isPlatformAdmin, amount } from '../utils.js';
 import { t, tn } from '../i18n.js';
 import { pluginFieldsHtml, readPluginFields } from '../lib/plugin-fields.js';
-import { openAddUserModal } from '../components/workspace-members-add-user-modal.js';
+import { openAddUserModal, addUserSuccessMessage } from '../components/workspace-members-add-user-modal.js';
 import { openManageWorkspacesModal } from '../components/admin-user-workspaces-modal.js';
 import { openCreateOrgModal } from '../components/admin-create-org-modal.js';
 import { openTypeToConfirmModal } from '../components/type-to-confirm-modal.js';
@@ -251,7 +251,7 @@ function wireAddUser() {
   document.getElementById('adminAddUserBtn')?.addEventListener('click', () => {
     openAddUserModal(null, {
       onSuccess: (result) => {
-        showToast(t('members.success.user_created', { email: result.email }), 'success');
+        showToast(addUserSuccessMessage(result), 'success');
         loadUsers();
       },
       mapError: mapMutationError,
@@ -875,9 +875,15 @@ function wireUserFilters(el) {
 async function loadUsers() {
   const el = document.getElementById('allUsersTable');
   try {
+    // Every plan, hidden ones included. /api/subscription/plans filters `active = 1` for the pricing
+    // page, so a hidden plan (a customer's own plan, a comped or beta tier) could not be assigned
+    // here, although the plan editor promises it can. The admin list needs a platform admin, the
+    // same role /subscription/assign needs; anyone else still gets the public list to look at.
     const [users, plans] = await Promise.all([
       API('/auth/users'),
-      fetch('/api/subscription/plans').then(r => r.json()),
+      api.adminListPlans()
+        .then(r => r.plans)
+        .catch(() => fetch('/api/subscription/plans').then(r => r.json())),
     ]);
     const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
 
@@ -912,7 +918,7 @@ async function loadUsers() {
               </td>
               <td style="padding:8px">
                 <select class="input" style="max-width:130px;width:100%;background:var(--bg-input);font-size:12px;padding:4px" data-plan-user="${u.id}">
-                  ${plans.map(p => `<option value="${p.id}" ${u.plan_id === p.id ? 'selected' : ''}>${esc(p.display_name)}</option>`).join('')}
+                  ${plans.map(p => `<option value="${esc(p.id)}" ${u.plan_id === p.id ? 'selected' : ''}>${esc(p.display_name)}${p.active === 0 ? ` (${esc(t('admin.plan_hidden'))})` : ''}</option>`).join('')}
                 </select>
               </td>
               ${workspaceCell(u)}
@@ -1001,7 +1007,9 @@ async function loadStatusDebug() {
     </label>
     <p style="color:var(--text-muted);font-size:12px;margin:4px 0 0 24px">Adds internal limiter/prune/OTA counters to the public status endpoint. Off by default.</p>
   `;
-  document.getElementById('statusDebugChk').onchange = async (e) => {
+  const chk0 = el.querySelector('#statusDebugChk');
+  if (!chk0) return;   // the platform page was left while the setting loaded
+  chk0.onchange = async (e) => {
     const chk = e.target;
     chk.disabled = true;
     try { await api.adminSetStatusDebug(chk.checked); showToast('Status debug ' + (chk.checked ? 'enabled' : 'disabled'), 'success'); }
@@ -1178,9 +1186,9 @@ async function loadPlans() {
                 ${p.active ? '' : `<span style="margin-left:6px;font-size:10px;padding:1px 6px;border:1px solid var(--border);border-radius:8px;color:var(--text-muted)">${t('admin.plan_hidden')}</span>`}
               </td>
               <td style="padding:8px;text-align:right">${p.max_devices === -1 ? t('admin.unlimited') : p.max_devices}</td>
-              <td style="padding:8px;text-align:right">${p.max_storage_mb === -1 ? t('admin.unlimited') : p.max_storage_mb >= 1024 ? (p.max_storage_mb / 1024) + 'GB' : p.max_storage_mb + 'MB'}</td>
-              <td style="padding:8px;text-align:right">${p.price_monthly > 0 ? '$' + p.price_monthly : t('admin.free')}</td>
-              <td style="padding:8px;text-align:right">${p.price_yearly > 0 ? '$' + p.price_yearly : '-'}</td>
+              <td style="padding:8px;text-align:right">${p.max_storage_mb === -1 ? t('admin.unlimited') : p.max_storage_mb >= 1024 ? (p.max_storage_mb/1024)+'GB' : p.max_storage_mb+'MB'}</td>
+              <td style="padding:8px;text-align:right">${p.price_monthly > 0 ? '$'+amount(p.price_monthly) : t('admin.free')}</td>
+              <td style="padding:8px;text-align:right">${p.price_yearly > 0 ? '$'+amount(p.price_yearly) : '-'}</td>
               <td style="padding:8px;text-align:right${p.user_count ? ';font-weight:500' : ';color:var(--text-muted)'}">${p.user_count}</td>
               <td style="padding:8px;text-align:right;color:var(--text-muted)">${p.device_count}</td>
               <td style="padding:8px;font-size:12px">${checkout(p)}</td>
