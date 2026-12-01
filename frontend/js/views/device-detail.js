@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { publishOrSubmit } from '../components/release.js';
 import { isSimpleMode } from '../components/ui-mode.js';
-import { on, off, requestScreenshot, watchDevice, startRemote, stopRemote, sendTouch, sendSwipe, sendKey, sendCommand, requestLivePublish, startTalk, stopTalk, ptyOpen, ptyInput, ptyResize, ptyClose } from '../socket.js';
+import { on, off, requestScreenshot, watchDevice, startRemote, stopRemote, sendTouch, sendSwipe, sendKey, sendCommand, reportCommandRefusal, requestLivePublish, startTalk, stopTalk, ptyOpen, ptyInput, ptyResize, ptyClose } from '../socket.js';
 import { TalkClient } from '../lib/talk-client.js';
 import { renderScreenShareCard, startScreenShare } from '../components/screen-share.js';   // 3.0 screen share
 import { showToast } from '../components/toast.js';
@@ -1187,7 +1187,7 @@ async function loadDevice(deviceId, activeTab = null) {
             </svg>
             ${isEmbeddedDevice(device) ? t('device.ctl.update_firmware') : t('device.ctl.force_update')}
           </button>
-          ${!isEmbeddedDevice(device) ? `
+          ${isAndroidDevice(device) || isNativeDevice(device) ? `
           <button class="btn btn-secondary btn-sm" id="clearUpdateCacheBtn" title="${t('device.ctl.clear_update_cache_tip')}">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
@@ -1946,6 +1946,7 @@ async function loadDevice(deviceId, activeTab = null) {
       // A refusal (head office's screen, a gated command) must not vanish: say why.
       sendCommand(currentDevice.id, type, {}, (ack) => {
         if (ack && ack.reason === 'corporate') showToast(ack.error || t('corp.locked.title'), 'error');
+        else reportCommandRefusal(type, ack);
       });
     };
     window._sendAirTouch = (enabled) => {

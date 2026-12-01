@@ -54,6 +54,7 @@ import { mountSocialEditor, readSocialConfig } from '../components/social-wall-e
 import { mountFeedPicker, readFeedPicker } from '../components/news-feed-picker.js';
 import { mountRoomEditor, readRoomConfig } from '../components/room-display-editor.js';
 import { mountQueueEditor, readQueueConfig } from '../components/queue-widget-editor.js';
+import { mountCurbsideEditor, readCurbsideConfig } from '../components/curbside-widget-editor.js';
 import { mountResourceLibrary } from '../components/library/resource-library.js';
 
 // A refused request must reject, not resolve.
@@ -77,7 +78,7 @@ const API = (url, opts = {}) => {
 
 // Widget type ids only — name + desc are looked up via t() so they switch
 // language with the rest of the UI.
-const WIDGET_TYPES = ['clock', 'weather', 'radar', 'rss', 'text', 'webpage', 'cloud-doc', 'social', 'directory-board', 'directory-search', 'menu-board', 'bi-dashboard', 'room-display', 'camera', 'queue', 'transition'];
+const WIDGET_TYPES = ['clock', 'weather', 'radar', 'rss', 'text', 'webpage', 'cloud-doc', 'social', 'directory-board', 'directory-search', 'menu-board', 'bi-dashboard', 'room-display', 'camera', 'queue', 'curbside', 'transition'];
 const WIDGET_ICONS = {
   clock: '&#128339;',
   weather: '&#9925;',
@@ -94,6 +95,7 @@ const WIDGET_ICONS = {
   'room-display': '&#128682;',
   camera: '&#128249;',
   queue: '&#127915;',
+  curbside: '&#128664;',
   transition: '&#127916;',
   // Built-in, but never offered in the "new widget" grid: a template widget is created from the
   // Templates library (the server refuses POST /widgets for it) and edited with the same form.
@@ -125,6 +127,75 @@ function templateWidgetLabel(w) {
   let key = '';
   try { key = String((JSON.parse(w.config || '{}') || {}).template || ''); } catch { key = ''; }
   return key ? `${t('templates.widget_type_label')} · ${key}` : t('templates.widget_type_label');
+}
+
+/*
+ * News widget own messages: one row per line (text, optional "show until", remove). Built with DOM
+ * calls, never markup, since the text is whatever the operator typed. "Show until" is the browser's
+ * local time, stored as epoch ms, so a screen in another timezone still ends it at the same moment.
+ */
+function localInputValue(ms) {
+  if (!ms) return '';
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return '';
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function addOwnMessageRow(box, m = {}) {
+  const row = document.createElement('div');
+  row.className = 'own-msg-row';
+  row.style.cssText = 'display:flex;gap:6px;margin-bottom:6px;align-items:center;flex-wrap:wrap';
+  const text = document.createElement('input');
+  text.type = 'text'; text.className = 'input'; text.maxLength = 300; text.dataset.ownText = '';
+  text.placeholder = t('news.own.placeholder'); text.value = m.text || '';
+  text.style.cssText = 'flex:1 1 220px;min-width:0';
+  text.setAttribute('aria-label', t('news.own.title'));
+  const untilLabel = document.createElement('label');
+  untilLabel.style.cssText = 'display:flex;align-items:center;gap:4px;font-size:12px;color:var(--text-muted);margin:0';
+  untilLabel.textContent = t('news.own.until');
+  const until = document.createElement('input');
+  until.type = 'datetime-local'; until.className = 'input'; until.dataset.ownUntil = '';
+  until.value = localInputValue(m.until); until.style.cssText = 'width:auto';
+  untilLabel.appendChild(until);
+  const expired = document.createElement('span');
+  expired.style.cssText = 'font-size:12px;color:var(--danger,#f87171)';
+  const syncExpired = () => {
+    const ms = until.value ? new Date(until.value).getTime() : 0;
+    expired.textContent = ms && ms <= Date.now() ? t('news.own.expired') : '';
+  };
+  until.addEventListener('change', syncExpired);
+  syncExpired();
+  const remove = document.createElement('button');
+  remove.type = 'button'; remove.className = 'btn-icon'; remove.textContent = '\u00d7';
+  remove.title = t('news.own.remove'); remove.setAttribute('aria-label', t('news.own.remove'));
+  remove.addEventListener('click', () => row.remove());
+  row.append(text, untilLabel, expired, remove);
+  box.appendChild(row);
+  return text;
+}
+
+function mountOwnMessages(box, addBtn, messages) {
+  if (!box) return;
+  box.textContent = '';
+  for (const m of Array.isArray(messages) ? messages : []) if (m && typeof m.text === 'string') addOwnMessageRow(box, m);
+  addBtn?.addEventListener('click', () => {
+    if (box.childElementCount >= 20) return;
+    addOwnMessageRow(box).focus();
+  });
+}
+
+function readOwnMessages(box) {
+  if (!box) return [];
+  const out = [];
+  for (const row of box.querySelectorAll('.own-msg-row')) {
+    const text = (row.querySelector('[data-own-text]')?.value || '').trim();
+    if (!text) continue;
+    const v = row.querySelector('[data-own-until]')?.value || '';
+    const ms = v ? new Date(v).getTime() : NaN;
+    out.push({ text, until: Number.isFinite(ms) ? ms : null });
+  }
+  return out;
 }
 
 function escAttr(s) {
@@ -597,6 +668,9 @@ export async function render(container) {
     } catch {
       pluginTypes = [];
     }
+    // A newer render owns the page (see renderToken below): its own call adds the plugin cards. Ours
+    // would bind THIS render's closures to the newer grid, and Save would POST a typeless widget.
+    if (container.__stWidgetsRender !== renderToken) return;
     const grid = document.getElementById('widgetTypeGrid');
     if (grid && pluginTypes.length) {
     for (const p of pluginTypes) {
@@ -760,6 +834,11 @@ export async function render(container) {
         html += `
           <!-- 3.0 news feeds: a site or a feed, read by the server (components/news-feed-picker.js). -->
           <div class="form-group" id="wFeedPicker"></div>
+          <!-- Own messages: free text before the headlines (or alone with no feed), each with an optional end. -->
+          <div class="form-group"><label>${t('news.own.title')}</label>
+            <div class="form-hint" style="font-size:12px;color:var(--text-muted);margin-bottom:6px">${t('news.own.hint')}</div>
+            <div id="wOwnMsgs"></div>
+            <button type="button" class="btn btn-secondary btn-sm" id="wOwnAdd">${t('news.own.add')}</button></div>
           <div class="form-group"><label>${t('news.field.layout')}</label><select id="wNewsLayout" class="input" style="background:var(--bg-input)">
             <option value="ticker" ${config.layout !== 'headlines' ? 'selected' : ''}>${t('news.layout.ticker')}</option>
             <option value="headlines" ${config.layout === 'headlines' ? 'selected' : ''}>${t('news.layout.headlines')}</option></select></div>
@@ -843,6 +922,10 @@ export async function render(container) {
       case 'queue':
         // components/queue-widget-editor.js renders into this box once the modal is open.
         html += `<div id="wQueueEditor"></div>`;
+        break;
+      case 'curbside':
+        // components/curbside-widget-editor.js renders into this box once the modal is open.
+        html += `<div id="wCurbsideEditor"></div>`;
         break;
       case 'directory-board':
         html += `
@@ -1115,6 +1198,7 @@ export async function render(container) {
     if (type === 'menu-board') mountMenuEditor(document.getElementById('wMenuEditor'), config, { apiGet: (u) => API(u) });
     if (type === 'cloud-doc') initCloudDocForm();
     if (type === 'rss') mountFeedPicker(document.getElementById('wFeedPicker'), { url: config.feed_url || '', mode: config.feed_mode });
+    if (type === 'rss') mountOwnMessages(document.getElementById('wOwnMsgs'), document.getElementById('wOwnAdd'), config.messages);
     // Show only the settings of the chosen look (scroll speed for the ticker, seconds per headline for headlines).
     const newsLook = document.getElementById('wNewsLayout');
     if (newsLook) {
@@ -1130,6 +1214,7 @@ export async function render(container) {
       put: (u, b) => API(u, { method: 'PUT', body: JSON.stringify(b || {}) }),
     });
     if (type === 'queue') mountQueueEditor(document.getElementById('wQueueEditor'), config, { get: (u) => API(u) });
+    if (type === 'curbside') mountCurbsideEditor(document.getElementById('wCurbsideEditor'), config, { get: (u) => API(u) });
     if (type === 'transition') initTransitionForm(config);
     if (type === 'clock') initClockForm();
   }
@@ -1636,6 +1721,7 @@ export async function render(container) {
         break;
       }
       case 'rss': Object.assign(config, readFeedPicker(document.getElementById('wFeedPicker')), {
+        messages: readOwnMessages(document.getElementById('wOwnMsgs')),
         layout: val('wNewsLayout') === 'headlines' ? 'headlines' : 'ticker',
         scroll_speed: parseInt(val('wScrollSpeed')) || 30,
         interval_sec: Math.min(300, Math.max(3, parseInt(val('wNewsInterval')) || 10)),
@@ -1695,6 +1781,7 @@ export async function render(container) {
         break;
       }
       case 'queue': Object.assign(config, readQueueConfig()); break;
+      case 'curbside': Object.assign(config, readCurbsideConfig()); break;
       case 'transition': {
         const shaders = Array.from(document.querySelectorAll('#wTransList input[type=checkbox]:checked')).map(c => c.dataset.id);
         const params = {}; // per-shader tuned values held in transState.params
@@ -1964,7 +2051,21 @@ export async function render(container) {
     };
   }
 
-  loadPluginTypes().then(() => { mountLibrary(); return loadWidgets(); });
+  /*
+   * ⚠️ ONLY THE NEWEST RENDER MAY FINISH. Everything above is synchronous and belongs to this render's
+   * DOM; the library (and with it the grid's click handler) is mounted only after loadPluginTypes()
+   * resolves. When the page renders twice in a row, the OLDER render's wait could resolve last and
+   * mount ITS closures onto the NEWER render's DOM: Edit then set the old render's editingWidget,
+   * Save (bound by the new render) saw none and POSTed a new widget with no type, which the server
+   * refused. Every save failed until the page was left. Found by the news widget editor e2e test.
+   */
+  const renderToken = {};
+  container.__stWidgetsRender = renderToken;
+  loadPluginTypes().then(() => {
+    if (container.__stWidgetsRender !== renderToken) return;   // a newer render owns the page now
+    mountLibrary();
+    return loadWidgets();
+  });
 }
 
 export function cleanup() {}

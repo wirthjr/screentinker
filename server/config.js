@@ -265,6 +265,10 @@ module.exports = {
   smtpFrom: process.env.SMTP_FROM || '',
   // Self-hosted mode: if true, first user gets enterprise plan and no billing
   selfHosted: process.env.SELF_HOSTED === 'true',
+  // Self-hosted only: the operator's own terms / privacy pages. /legal/terms and /legal/privacy
+  // redirect there; unset = a neutral page (lib/self-hosted-legal.js), never the hosted service's.
+  termsUrl: require('./lib/self-hosted-legal').cleanUrl(process.env.TERMS_URL),
+  privacyUrl: require('./lib/self-hosted-legal').cleanUrl(process.env.PRIVACY_URL),
   // 3.0: what LATER signups get on a self-hosted instance (the first account is always enterprise).
   // 'enterprise' (default): no trial clock, no limits - the operator owns the box. 'trial': the 2.x
   // behaviour (14-day Pro trial, then Free), for an operator who uses plans to ration accounts.
@@ -278,7 +282,11 @@ module.exports = {
   hideBilling: process.env.HIDE_BILLING === 'true',
   // Disable public registration (OAuth auto-signup is also blocked when set).
   // First-user setup is still allowed so a fresh install can be initialized.
-  disableRegistration: ['true', '1'].includes(String(process.env.DISABLE_REGISTRATION || '').toLowerCase()),
+  // Public registration is disabled by default so unauthorized users cannot self-register.
+  // Set DISABLE_REGISTRATION=false to explicitly allow public signups.
+  disableRegistration: process.env.NODE_ENV === 'test'
+    ? ['true', '1'].includes(String(process.env.DISABLE_REGISTRATION || '').toLowerCase())
+    : !['false', '0'].includes(String(process.env.DISABLE_REGISTRATION || '').toLowerCase()),
   // #166 escape hatch: let players self-update EVEN WHEN an MDM/DPC owns the device.
   // Off by default, because the default is the safe one — on a managed panel the install
   // confirm dialog can't be reliably auto-dismissed and ends up sitting over customer content,

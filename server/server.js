@@ -584,6 +584,46 @@ function sendMarkdown(req, res, file, canonicalPath) {
   }
 }
 
+/*
+ * SEARCH ENGINES: ONE URL PER PAGE, AND NOTHING INDEXED THAT IS NOT A PAGE.
+ *
+ * Bing Webmaster Tools (2026-11-23) flagged pages with no title, no description, no h1 and thin
+ * content. None of them were real pages:
+ *   - www.screentinker.com/* served a full duplicate of the site. A published page on www. now
+ *     redirects to APP_URL's host. ONLY published pages (aiSurface.markdownSource finds an HTML file
+ *     for them): a screen, the API, sockets, the dashboard and downloads are never redirected, so a
+ *     player set up with a www. address keeps working. No APP_URL, or APP_URL on www., = no redirect.
+ *   - the Markdown renditions (*.md, for agents) and the installers under /download/ were indexed as
+ *     documents; the dashboard shell (/app, /index.html, and the catch-all at the bottom) as a page.
+ *     They are marked noindex with X-Robots-Tag. Agents still read the .md: noindex is about search
+ *     results, not fetching, and every HTML page still names its .md in the Link header.
+ *   - a few addresses people and crawlers guess get a 301 to the real page (SEO_ALIASES).
+ */
+// A self-hosted instance never serves the hosted service's terms / privacy policy as its own
+// (lib/self-hosted-legal.js). Above the SEO middleware, the .md route and static.
+app.get(/^\/legal\/(terms|privacy)(\.html|\.md)?$/, require('./lib/self-hosted-legal').handler({
+  selfHosted: config.selfHosted, termsUrl: config.termsUrl, privacyUrl: config.privacyUrl,
+  toMarkdown: (html, p, req) => { const base = aiSurface.origin(req); return mdRendition.toMarkdown(html, { url: base + p, origin: base }); },
+}));
+
+const CANONICAL_URL = (() => { try { return new URL(process.env.APP_URL || ''); } catch (e) { return null; } })();
+const SEO_ALIASES = { '/downloads': '/download', '/downloads/': '/download', '/guides.html': '/guides/', '/admin.html': '/app' };
+const NOINDEX_PATH = /^\/(app(\/|$)|index\.html$)|^\/download\/.|\.md$/;
+app.use((req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+  if (CANONICAL_URL && !CANONICAL_URL.hostname.startsWith('www.')
+      && String(req.hostname || '').toLowerCase() === 'www.' + CANONICAL_URL.hostname
+      && aiSurface.markdownSource(config.frontendDir, req.path)) {
+    // security-ok(open-redirect): the host is APP_URL's, fixed; originalUrl only adds a path on it
+    return res.redirect(301, CANONICAL_URL.origin + req.originalUrl);
+  }
+  const alias = Object.prototype.hasOwnProperty.call(SEO_ALIASES, req.path) ? SEO_ALIASES[req.path] : null;
+  // security-ok(open-redirect): alias is a fixed path from SEO_ALIASES; only the query string is carried over
+  if (alias) return res.redirect(301, alias + (req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : ''));
+  if (NOINDEX_PATH.test(req.path)) res.setHeader('X-Robots-Tag', 'noindex');
+  return next();
+});
+
 // /templates is rendered from the live catalog, so its rendition is too (the file on disk is only
 // the shell and its fallback copy).
 app.get('/templates.md', (req, res) => {
@@ -822,22 +862,9 @@ app.get('/gfx/:kind', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.type('html').send(html);
 });
-// Serve frontend static files
-// JS/CSS/HTML: no-cache (always revalidate, uses ETag/304)
-// Images/fonts/icons: long cache for Cloudflare + browser
-app.use(express.static(config.frontendDir, {
-  index: false, etag: true, lastModified: true, setHeaders: (res, filePath) => {
-    if (filePath.endsWith('.js') || filePath.endsWith('.css') || filePath.endsWith('.html')) {
-      res.setHeader('Cache-Control', 'no-cache');
-    } else if (/\.(png|jpg|jpeg|gif|svg|ico|woff2?|ttf|eot|webp|mp4|webm)$/i.test(filePath)) {
-      res.setHeader('Cache-Control', 'public, max-age=2592000'); // 30 days
-    }
-    // The Power BI client and Leaflet are loaded by widget pages (bi-dashboard, radar) that a player
-    // frames in a sandboxed (opaque-origin) iframe — helmet's same-origin CORP would block them there.
-    if (filePath.includes(`${path.sep}vendor${path.sep}powerbi${path.sep}`)
-      || filePath.includes(`${path.sep}vendor${path.sep}leaflet${path.sep}`)) res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-  }
-}));
+// Serve frontend static files. Cache and cross-origin rules: lib/static-headers.js.
+app.use(express.static(config.frontendDir, { index: false, etag: true, lastModified: true,
+  setHeaders: require('./lib/static-headers').staticHeaders(config.frontendDir) }));
 
 // Player HTML: dynamic route. Injects a small inline window.__playerConfig
 // script before the debug-overlay.js tag so the client knows whether to send
@@ -1597,6 +1624,9 @@ app.use('/api/auth/passkeys/register/options', rateLimit(60000, 10));
 app.use('/api/auth/passkeys/register/verify', rateLimit(60000, 10));
 // Email-verification resend: cap so it can't be used to spray mail at an address.
 app.use('/api/auth/resend-verification', rateLimit(60000, 5));
+// The verify-email link page and its confirm button (#876). Unauthenticated; the token is
+// unguessable, so this only bounds an unauthenticated write a human makes once or twice.
+app.use('/api/auth/verify-email', rateLimit(60000, 20));
 // Domain lookup is unauthenticated by necessity (it runs before login). Rate limited so it
 // cannot be walked to enumerate which customers use SSO.
 app.use('/api/auth/sso/discover', rateLimit(60000, 10));
@@ -1718,6 +1748,15 @@ app.use('/api/room-panel', rateLimit(60000, 1200), require('./routes/room-panel'
   app.get('/queue/:token', rateLimit(60000, 240), queuePage('queue.html'));
   app.get(['/queue-staff', '/queue-staff/'], rateLimit(60000, 240), queuePage('queue-staff.html'));
   app.use('/api/public/queue', rateLimit(60000, 2400), require('./routes/queue-public'));
+  /*
+   * Curbside pickup (lib/curbside/service.js, docs/curbside-pickup.md): the customer page a spot's QR
+   * code opens (/curbside/<public token>?spot=<label>), the staff page (/curbside-staff, its key in
+   * the URL FRAGMENT) and the API both poll. Same shape and limits as the queue pages above; the
+   * router adds tighter ones per action (20 check-ins a minute per address).
+   */
+  app.get('/curbside/:token', rateLimit(60000, 240), queuePage('curbside.html'));
+  app.get(['/curbside-staff', '/curbside-staff/'], rateLimit(60000, 240), queuePage('curbside-staff.html'));
+  app.use('/api/public/curbside', rateLimit(60000, 2400), require('./routes/curbside-public'));
 }
 /*
  * 3.0 site cache: the door a site's cache BOX uses (manifest, bytes, status) — routes/site-cache-node.js.
@@ -1796,7 +1835,11 @@ function isTokenPairRequest(req) {
     && (req.path || '').toLowerCase().replace(/\/+$/, '') === '/pair';
 }
 function provisionLimiter() {
-  const perIp = rateLimit(60000, 5);
+  // Per client NETWORK, not per exact address: IPv6 folded to its /64, or one host rotating through
+  // its own prefix gets 5/min per address. Only dashboard users call /api/provision (players never
+  // do), so a site's screens sharing a /64 cannot be squeezed by this.
+  const { netKey } = require('./lib/pair-lockout'); // ⚠️ required here: the module-level const sits further down (TDZ)
+  const perIp = rateLimit(60000, 5, null, (req) => netKey(getClientIp(req)) || 'net:unknown');
   const tokenFront = rateLimit(60000, 120, null, (req) => 'st-front:' + getClientIp(req));
   return (req, res, next) => (isTokenPairRequest(req) ? tokenFront(req, res, next) : perIp(req, res, next));
 }
@@ -2092,8 +2135,9 @@ app.get('/api/content/:id/bundle-preview/:token', (req, res) => {
  * not left to the player's frame attribute, because a link opened in a tab has no frame.
  *
  * The bytes are never extracted to disk; lib/bundle-inline.js reads entries out of the stored
- * archive in memory. Rate limiting comes from the /api/content mount above, which matters here
- * because inlining is the one memory-hungry thing on this route.
+ * archive in memory. ⚠️ NOT rate limited: contentLimiter skips GETs and the backstop exempts this
+ * path (players fetch it at fleet scale). What bounds it instead is the inliner itself: a capped,
+ * charged entry page, linear scanners, and a result cache so a poll does not re-inline.
  */
 app.get('/api/content/:id/bundle', async (req, res) => {
   const { db } = require('./db/database');
@@ -2117,9 +2161,11 @@ app.get('/api/content/:id/bundle', async (req, res) => {
       safePath = await require('./lib/storage/locations').ensureLocalFile(content, 'asset');
       if (!safePath) return res.status(404).json({ error: 'Bundle not found' });
     }
-    const { inlineBundle } = require('./lib/bundle-inline');
+    // Cached per archive file + mtime + size (lib/bundle-inline.js RESULT CACHE): player polls hit this
+    // route constantly, and it is public and not rate limited.
+    const { inlineBundleCached } = require('./lib/bundle-inline');
     const entry = content.bundle_entry || 'index.html';
-    const out = await inlineBundle(safePath, entry);
+    const out = await inlineBundleCached(safePath, entry);
     res.setHeader('Content-Security-Policy', BUNDLE_SANDBOX_CSP);
     // Framed by a player at a null origin, so SAMEORIGIN would refuse it — the same reason the
     // widget render route drops this header.
@@ -2347,6 +2393,8 @@ const { PUBLIC_ROUTERS, JWT_ONLY_ROUTERS, AGENCY_ROUTERS } = require('./config/a
 app.get('/api/widgets/:id/render', (req, res, next) => { req._skipAuth = true; next(); });
 app.get('/api/widgets/:id/data.json', (req, res, next) => { req._skipAuth = true; next(); });
 app.get('/api/widgets/:id/queue.json', (req, res, next) => { req._skipAuth = true; next(); }); // "Now serving" widget poll (lib/queue/widget.js)
+// security-ok(auth-skip): the Curbside widget's poll is public like queue.json; it answers order numbers, spots and statuses only, found by widget id
+app.get('/api/widgets/:id/curbside.json', (req, res, next) => { req._skipAuth = true; next(); }); // Curbside widget poll (lib/curbside/widget.js)
 app.post('/api/widgets/:id/telemetry', (req, res, next) => { req._skipAuth = true; next(); }); // diag widget reports frame stats (null-origin iframe)
 app.get('/api/widgets/:id/telemetry', (req, res, next) => { req._skipAuth = true; next(); });
 app.get('/api/widgets/preview-session/:id', (req, res, next) => { req._skipAuth = true; next(); });
@@ -3272,6 +3320,25 @@ try {
   console.warn(`[audit] retention not scheduled: ${e && e.message}`);
 }
 
+/*
+ * Curbside pickup: check-ins older than 7 days are deleted (lib/curbside/service.js purgeOld). A
+ * location that is used rolls its own day and purges on the way; this daily sweep covers the ones
+ * nobody opened. This server's own workspaces only. unref'd, and not at boot.
+ */
+try {
+  const curbsidePrune = setInterval(() => {
+    try {
+      const removed = require('./lib/curbside/service').purgeOld(require('./db/database').db);
+      if (removed > 0) console.log(`[curbside] purged ${removed} check-in(s) older than 7 days`);
+    } catch (e) {
+      console.warn(`[curbside] purge failed: ${e && e.message}`);
+    }
+  }, 24 * 60 * 60 * 1000);
+  if (typeof curbsidePrune.unref === 'function') curbsidePrune.unref();
+} catch (e) {
+  console.warn(`[curbside] purge not scheduled: ${e && e.message}`);
+}
+
 const { startThresholdAlerts } = require('./services/threshold-alerts');
 // ⚠️ Required HERE rather than using a `db` from an outer scope — there isn't one at this point in
 // the file. A free reference would have thrown at boot, which is the same shape as the TDZ crash
@@ -3515,8 +3582,11 @@ app.post('/api/provision/pair', bearerAuth, resolveTenancy, requireTokenScope('f
   // #87: lock out an IP after repeated failed pairing-code guesses (brute-force defense
   // beyond the 5/min rate-limit on /api/provision).
   // #827: a token's failures count against its OWNER (every token they hold), not the IP it calls from.
-  const ip = req.viaToken ? 'st-owner:' + req.user.id : getClientIp(req);
-  if (pairLockout.isLocked(ip)) {
+  // A dashboard session counts against BOTH the account and the client network (IPv6 folded to its
+  // /64): keyed on the exact IP alone, rotating through one's own /64 bought a fresh budget per
+  // address. lib/pair-lockout.js keysFor() says why each bucket is there.
+  const lockKeys = pairLockout.keysFor(req.viaToken ? { userId: req.user.id } : { userId: req.user.id, ip: getClientIp(req) });
+  if (pairLockout.isLockedAny(lockKeys)) {
     return res.status(429).json({ error: 'Too many failed pairing attempts. Try again in a few minutes.' });
   }
   const { pairing_code, name } = req.body;
@@ -3529,7 +3599,7 @@ app.post('/api/provision/pair', bearerAuth, resolveTenancy, requireTokenScope('f
   const device = db.prepare('SELECT * FROM devices WHERE pairing_code = ?').get(pairing_code);
   // #87: an UNKNOWN code is a brute-force guess - count it toward the per-IP lockout.
   if (!device) {
-    pairLockout.recordFailure(ip);
+    pairLockout.recordFailureAll(lockKeys);
     return res.status(404).json({ error: 'No device found with that pairing code' });
   }
   // An EXPIRED code is a legitimate-but-stale code (a slow rollout, not an attack), so it
@@ -3559,7 +3629,7 @@ app.post('/api/provision/pair', bearerAuth, resolveTenancy, requireTokenScope('f
   if (pairLockout.isCodeExpired(lastSeen)) {
     return res.status(410).json({ error: pairLockout.CODE_EXPIRED_MESSAGE });
   }
-  pairLockout.noteSuccess(ip); // forgives one earlier typo, never the whole count (lib/pair-lockout.js)
+  pairLockout.noteSuccessAll(lockKeys); // forgives one earlier typo, never the whole count (lib/pair-lockout.js)
 
   // One free trial per screen (lib/trial-screens.js): a trialing account claiming the third screen
   // that another, unpaid trial already used is refused. Hosted only; paying / Free accounts never.
@@ -3886,6 +3956,9 @@ function webosNotAvailable(res) {
 
 app.get('/webos/version.json', (req, res) => {
   res.setHeader('Cache-Control', 'no-cache');
+  // The installed shell runs from file:// and polls this cross-origin, so without this header the
+  // browser refuses the response and the panel never learns an update exists. Public metadata.
+  res.setHeader('Access-Control-Allow-Origin', '*');
   res.json(ipkCache.versionJson());
 });
 
@@ -4066,6 +4139,12 @@ app.get('/{*splat}', (req, res) => {
   if (ASSET_EXTENSION.test(req.path)) {
     return res.status(404).set('Cache-Control', 'no-store').type('text/plain; charset=utf-8').send('Not found');
   }
+  // Every real .html page was served above (static, or a route). One that reached here does not exist,
+  // and answering it with the app shell and a 200 made it a thin duplicate page in search results.
+  if (/\.html?$/i.test(req.path)) return res.status(404).type('html').send(NOT_FOUND_PAGE);
+  // The dashboard's deep links (/app#/…, and older shapes) still get the shell, but never as a page
+  // to index: it is a module loader with no prose, the same at every address.
+  res.setHeader('X-Robots-Tag', 'noindex');
   res.sendFile(path.join(config.frontendDir, 'index.html'));
 });
 

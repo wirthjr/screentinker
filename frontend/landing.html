@@ -2371,6 +2371,87 @@
     }
 
     /* ==========================================================================
+       UPDATES / RELEASE NOTES ("NOVIDADES")
+       ========================================================================== */
+    .updates-section-wrap {
+      padding: 40px 20px 100px;
+      max-width: 840px;
+      margin: 0 auto;
+    }
+
+    .update-title-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .update-version-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.12);
+      color: #38BDF8;
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      letter-spacing: 0.03em;
+    }
+
+    .update-version-badge.latest {
+      background: rgba(249, 115, 22, 0.16);
+      color: #FB923C;
+      border-color: rgba(249, 115, 22, 0.35);
+    }
+
+    .update-date {
+      font-size: 13px;
+      font-weight: 500;
+      color: #94A3B8;
+    }
+
+    .update-notes-list {
+      margin: 0;
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .update-notes-list li {
+      color: var(--text-muted);
+      font-size: 14.5px;
+      line-height: 1.6;
+    }
+
+    .updates-more-wrap {
+      text-align: center;
+      margin-top: 20px;
+    }
+
+    .updates-more-btn {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-subtle);
+      color: var(--text);
+      padding: 10px 20px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      transition: border-color 160ms ease, background 160ms ease;
+    }
+
+    .updates-more-btn:hover {
+      border-color: rgba(255, 255, 255, 0.25);
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .update-older-item.is-hidden {
+      display: none;
+    }
+
+    /* ==========================================================================
        CONVERSION CTA & FOOTER
        ========================================================================== */
     .cta-banner-final {
@@ -3329,6 +3410,218 @@
   </section>
 
   <!-- ========================================================================
+       NOVIDADES & ATUALIZAÇÕES DA PLATAFORMA (Sobre -> Novidades)
+       ======================================================================== -->
+  <section class="updates-section-wrap" id="atualizacoes">
+    <div class="section-title-wrap reveal-on-scroll">
+      <h2 class="section-headline">Novidades da Plataforma</h2>
+      <p style="color: var(--text-muted); font-size: 16px;">
+        Evolução contínua com novos recursos, segurança reforçada e mais estabilidade para suas telas.
+      </p>
+    </div>
+
+    <div class="faq-items-list">
+      <div class="faq-accordion-box open reveal-on-scroll">
+        <button class="faq-trigger-btn">
+          <span class="update-title-group">
+            <span class="update-version-badge latest">v3.2.6</span>
+            <span>Retirada no Local, Mensagens no Ticker e Google Drive</span>
+            <span class="update-date">24/11/2026</span>
+          </span>
+          <span class="faq-rotator-icon">+</span>
+        </button>
+        <div class="faq-grid-expander">
+          <div class="faq-overflow-shield">
+            <div class="faq-body-text">
+              <ul class="update-notes-list">
+                <li><strong>Novo: Retirada no Local (Curbside Pickup).</strong> Clientes escaneiam um QR Code na vaga, a equipe vê quem chegou e um widget na tela exibe os números dos pedidos.</li>
+                <li>O ticker de notícias agora aceita mensagens próprias (como &ldquo;Elevador em manutenção&rdquo;), com horário opcional para encerrar, e não fica mais em branco entre as repetições.</li>
+                <li>Sincronize pastas do Google Drive na sua biblioteca usando a conta de serviço da sua organização. Pastas do Google Drive e SharePoint agora também incluem subpastas.</li>
+                <li>Importação do Xibo 3 e 4 traz suas mídias novamente, erros de conexão explicam o motivo e há um guia para migrar do Samsung MagicINFO.</li>
+                <li>Telas Samsung Tizen passam a suportar log de depuração ao vivo, players Raspberry Pi 3 não exibem mais tela branca em vídeos e widgets salvam com estabilidade.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="faq-accordion-box reveal-on-scroll">
+        <button class="faq-trigger-btn">
+          <span class="update-title-group">
+            <span class="update-version-badge">v3.2.5</span>
+            <span>Recuperação Automática no Android e Segurança</span>
+            <span class="update-date">22/11/2026</span>
+          </span>
+          <span class="faq-rotator-icon">+</span>
+        </button>
+        <div class="faq-grid-expander">
+          <div class="faq-overflow-shield">
+            <div class="faq-body-text">
+              <ul class="update-notes-list">
+                <li><strong>Atualização de segurança:</strong> corrige injeção de script na pré-visualização de playlists, bloqueia exclusão indevida de mídias de outra conta e reforça limites contra tentativas de código de pareamento.</li>
+                <li>Pessoas convidadas para a equipe recebem um e-mail para definir a própria senha (válido por 7 dias) em vez de você precisar escolhê-la.</li>
+                <li>Players Android se recuperam automaticamente de falhas em páginas web sem reiniciar o app, restaurando zonas e picture-in-picture sozinhos.</li>
+                <li>Telas LG webOS mais antigas abertas via URL agora carregam o player compatível em vez de tela preta.</li>
+                <li>Painel de detalhes do conteúdo exibe mais informações sobre cada item.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="faq-accordion-box reveal-on-scroll">
+        <button class="faq-trigger-btn">
+          <span class="update-title-group">
+            <span class="update-version-badge">v3.2.4</span>
+            <span>Permissões de Kiosk, Aprovações e Reconexão</span>
+            <span class="update-date">17/11/2026</span>
+          </span>
+          <span class="faq-rotator-icon">+</span>
+        </button>
+        <div class="faq-grid-expander">
+          <div class="faq-overflow-shield">
+            <div class="faq-body-text">
+              <ul class="update-notes-list">
+                <li><strong>Atualização de segurança:</strong> botões de kiosk não executam mais scripts e o isolamento de widgets permanece sempre ativo.</li>
+                <li>Desbloqueio de kiosk, atualizações forçadas e alterações de Wi-Fi nas telas agora são exclusivos para administradores do workspace.</li>
+                <li>Com aprovação ativada, alterações em agendamentos ou páginas de kiosk ao vivo passam a aguardar revisão.</li>
+                <li>Telas Roku e Samsung (Tizen) permanecem pareadas após quedas de rede ou servidor; players Android, webOS e web se recuperam melhor de falhas e instabilidades do YouTube.</li>
+                <li>Agendamentos configurados para 24 horas completas agora tocam o dia inteiro.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="faq-accordion-box reveal-on-scroll">
+        <button class="faq-trigger-btn">
+          <span class="update-title-group">
+            <span class="update-version-badge">v3.2.3</span>
+            <span>Controle de Acessos e Preferências por Conta</span>
+            <span class="update-date">17/11/2026</span>
+          </span>
+          <span class="faq-rotator-icon">+</span>
+        </button>
+        <div class="faq-grid-expander">
+          <div class="faq-overflow-shield">
+            <div class="faq-body-text">
+              <ul class="update-notes-list">
+                <li><strong>Segurança:</strong> editores não podem mais executar comandos, instalar aplicativos ou alterar o endereço do servidor nas telas (ações restritas a administradores).</li>
+                <li>Saídas de terminal e logs de depuração ficam visíveis apenas para quem tem permissão de executar comandos.</li>
+                <li>&ldquo;Nova URL&rdquo; em um web player revoga imediatamente o acesso de quem utilizava o link antigo.</li>
+                <li>Copiar itens para outra tela preserva horários (dayparting), mudo e ativações; agendamentos recorrentes semanais ou mensais exibem nos dias corretos.</li>
+                <li>Idioma e tema do painel passam a acompanhar sua conta em diferentes navegadores.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="faq-accordion-box reveal-on-scroll">
+        <button class="faq-trigger-btn">
+          <span class="update-title-group">
+            <span class="update-version-badge">v3.2.1 – v3.2.2</span>
+            <span>Vídeo 4K Nativo no Android e Transições em Zonas</span>
+            <span class="update-date">16/11/2026</span>
+          </span>
+          <span class="faq-rotator-icon">+</span>
+        </button>
+        <div class="faq-grid-expander">
+          <div class="faq-overflow-shield">
+            <div class="faq-body-text">
+              <ul class="update-notes-list">
+                <li>Telas Android reproduzem vídeos em 4K nativo mesmo em TV Boxes com interface em 1080p (ativando <em>Vídeo 4K Nativo</em> nas configurações da tela).</li>
+                <li>Transições agora fazem crossfade suave entre itens dentro de zonas de layout no player web em vez de cortes secos.</li>
+                <li>Itens silenciados permanecem mudos no player web mesmo após recarregar a página ou tocar na tela.</li>
+                <li>Cada fila ganhou o botão <em>Mostrar em uma tela</em> para adicionar o widget de chamadas direto a uma playlist.</li>
+                <li>Telas Android que reiniciam fora do expediente ficam online antes de entrar em repouso e orientam quando falta permissão de Acessibilidade.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="faq-accordion-box reveal-on-scroll update-older-item is-hidden">
+        <button class="faq-trigger-btn">
+          <span class="update-title-group">
+            <span class="update-version-badge">v3.2.0</span>
+            <span>Senhas/Filas, Áudio MP3 e Alertas de Emergência</span>
+            <span class="update-date">12/11/2026</span>
+          </span>
+          <span class="faq-rotator-icon">+</span>
+        </button>
+        <div class="faq-grid-expander">
+          <div class="faq-overflow-shield">
+            <div class="faq-body-text">
+              <ul class="update-notes-list">
+                <li><strong>Novo: Painel de Senhas (Now Serving).</strong> Clientes retiram senha por QR Code, atendentes chamam pelo celular e a TV exibe com aviso sonoro opcional.</li>
+                <li>Arquivos de áudio (MP3 e outros) agora tocam nas telas com cartão de reprodução em tela cheia ou em segundo plano nas zonas.</li>
+                <li>Alertas de emergência assumem a tela imediatamente, encerrando compartilhamentos ativos até o fim do aviso.</li>
+                <li>Duplique slides inteiros direto no editor, use novos temas visuais no painel e reproduza som de vídeos em LG webOS e BrightSign.</li>
+                <li>Vídeos do YouTube sem <em>Tocar até o fim</em> e transmissões ao vivo respeitam exatamente a duração configurada.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="faq-accordion-box reveal-on-scroll update-older-item is-hidden">
+        <button class="faq-trigger-btn">
+          <span class="update-title-group">
+            <span class="update-version-badge">v3.1.0 – v3.1.5</span>
+            <span>Pastas, Wi-Fi Remoto, Radar de Chuva e Offline Avançado</span>
+            <span class="update-date">31/10 – 08/11/2026</span>
+          </span>
+          <span class="faq-rotator-icon">+</span>
+        </button>
+        <div class="faq-grid-expander">
+          <div class="faq-overflow-shield">
+            <div class="faq-body-text">
+              <ul class="update-notes-list">
+                <li>Organize widgets, playlists e agendamentos em pastas com busca, filtros e visualização rápida de itens recentes ou não utilizados.</li>
+                <li>Configure redes Wi-Fi de telas Android direto pelo painel (com senhas criptografadas) e acompanhe o consumo de banda na página de Tráfego.</li>
+                <li>Slides conectados a fontes de dados atualizam valores em tempo real sem piscar ou reiniciar animações e vídeos.</li>
+                <li>Suporte a vídeos dentro de slides, novo widget de Radar de Chuva e gravação de controladores ESP32 (LED, e-paper e LCD) via USB pelo navegador.</li>
+                <li>Players web e Samsung SSSP3 mantêm a programação offline mesmo quando a conexão cai.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="faq-accordion-box reveal-on-scroll update-older-item is-hidden">
+        <button class="faq-trigger-btn">
+          <span class="update-title-group">
+            <span class="update-version-badge">v3.0.0 – v3.0.3</span>
+            <span>Geração com IA, Câmeras ONVIF, Cardápios e Visão Simples</span>
+            <span class="update-date">14/10 – 22/10/2026</span>
+          </span>
+          <span class="faq-rotator-icon">+</span>
+        </button>
+        <div class="faq-grid-expander">
+          <div class="faq-overflow-shield">
+            <div class="faq-body-text">
+              <ul class="update-notes-list">
+                <li>Nova <strong>Visão Simples</strong> guiada passo a passo, importador de mídias/playlists de outros sistemas e 14 modelos prontos com IA e banco de imagens gratuito.</li>
+                <li>Integração com câmeras de segurança ONVIF (com PTZ) e fluxos RTSPS criptografados, além de cardápios integrados com Square e Shopify.</li>
+                <li>Compartilhamento de tela do notebook para uma ou várias TVs simultaneamente e alertas instantâneos via Telegram.</li>
+                <li>Monitoramento inteligente de telas congeladas/em branco, previsão de programação futura, estimativa de energia/CO₂ e tradução automática de slides.</li>
+                <li>Tradução completa para Português (Brasil), Passkeys, cache local compartilhado (Site Cache) e layouts adaptáveis para retrato/paisagem.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="updates-more-wrap">
+      <button type="button" class="updates-more-btn" id="toggleOlderUpdatesBtn">
+        Ver histórico anterior (v3.0.0 – v3.2.0)
+      </button>
+    </div>
+  </section>
+
+  <!-- ========================================================================
        CONVERSION CTA BANNER
        ======================================================================== -->
   <section class="cta-banner-final">
@@ -3370,6 +3663,7 @@
         <ul>
           <li><a href="#simulador">Simulador Interativo</a></li>
           <li><a href="#hardware">Dispositivos Compatíveis</a></li>
+          <li><a href="#atualizacoes">Novidades (v3.2.6)</a></li>
         </ul>
       </div>
 
@@ -3439,13 +3733,14 @@
       }
     });
 
-    // 2. FAQ Fluid Accordion (CSS Grid) + aria-expanded
+    // 2. FAQ & Updates Fluid Accordion (CSS Grid) + aria-expanded
     document.querySelectorAll('.faq-trigger-btn').forEach(btn => {
-      btn.setAttribute('aria-expanded', 'false');
+      const item = btn.closest('.faq-accordion-box');
+      btn.setAttribute('aria-expanded', item?.classList.contains('open') ? 'true' : 'false');
       btn.addEventListener('click', () => {
-        const item = btn.closest('.faq-accordion-box');
         const wasOpen = item.classList.contains('open');
-        document.querySelectorAll('.faq-accordion-box').forEach(i => {
+        const scope = item.parentElement || document;
+        scope.querySelectorAll('.faq-accordion-box').forEach(i => {
           i.classList.remove('open');
           const b = i.querySelector('.faq-trigger-btn');
           if (b) b.setAttribute('aria-expanded', 'false');
@@ -3456,6 +3751,20 @@
         }
       });
     });
+
+    const toggleOlderUpdatesBtn = document.getElementById('toggleOlderUpdatesBtn');
+    if (toggleOlderUpdatesBtn) {
+      let expandedOlder = false;
+      toggleOlderUpdatesBtn.addEventListener('click', () => {
+        expandedOlder = !expandedOlder;
+        document.querySelectorAll('.update-older-item').forEach(el => {
+          el.classList.toggle('is-hidden', !expandedOlder);
+        });
+        toggleOlderUpdatesBtn.textContent = expandedOlder
+          ? 'Ocultar histórico anterior'
+          : 'Ver histórico anterior (v3.0.0 – v3.2.0)';
+      });
+    }
 
     // 3. TV Player Simulator Controller & Interactive Channels
     (function () {

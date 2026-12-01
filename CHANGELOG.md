@@ -1,5 +1,206 @@
 # Changelog
 
+## 3.2.6
+
+Thanks to **@Omniflux** for asking for Google Drive folder sync (#914) and for pointing out that
+self-hosted servers were showing screentinker.com's terms (#923), **@KiwasoVR** for reporting and
+testing the Raspberry Pi 3 white screen (#833, #907), **@lvh-oloRotonde** for the Xibo import reports
+(#900, #902, #920), and **@olchinga-de** for asking for free text in the news ticker (#912).
+
+### ⚠️ Security
+
+Low severity, found in internal reviews.
+
+- **Public pages counted limits per exact IPv6 address** (#918). The curbside check-in, "Now serving"
+  queue and content request pages keyed their rate limits, caps and wrong-link lockouts on the full
+  address, so one IPv6 host could rotate through its /64 for a fresh budget each time. They now count
+  the /64, as pairing already did. Logs keep the full address.
+- **A new trigger's token was written to the server log**, and network trigger tokens were compared
+  with a plain string compare. Neither happens any more (#896).
+
+### ⚠️ Behaviour changes
+
+- **Self-hosted servers no longer show screentinker.com's terms and privacy policy** (#923). With
+  `SELF_HOSTED=true`, `/legal/terms` and `/legal/privacy` show a short page saying the server is run
+  by its operator, or redirect to your own pages if you set `TERMS_URL` / `PRIVACY_URL`. The hosted
+  service is unchanged.
+- **Search engines (#913):** a published page on `www.` redirects to the `APP_URL` host (screens, the
+  API and downloads are never redirected); `/downloads`, `/guides.html` and `/admin.html` redirect to
+  the real pages; an `.html` address that does not exist is now a 404 instead of the dashboard; the
+  Markdown renditions, installers and dashboard shell are marked `noindex`.
+- **The dashboard now tells you when a screen refuses a command** (a toast), and the server logs
+  every refusal (#910).
+- **"Clear update cache" is only offered for Android and the native players**, the ones that
+  implement it. On BrightSign and SCAP webOS it reported success but did nothing (#919).
+- **The news ticker starts with its text already on screen** and loops with no gap (#921).
+
+### Added
+
+- **Curbside pickup** (#898). Each parking spot gets a QR code; customers check in with their order
+  number, staff see who is waiting on a private link and tap "We got you", and a screen widget shows
+  order numbers only. At most 2 open check-ins per network, texts are editable, and it works on old
+  TV engines. See docs/curbside-pickup.md.
+- **Google Drive folder sync** (#914, requested by @Omniflux). An organization admin adds its own
+  Google Cloud service account key (stored encrypted, never shown again), shares a Drive folder with
+  that account, and the folder syncs into the library like a SharePoint/OneDrive folder, optionally
+  as its own playlist. A folder that is unshared, trashed or out of reach stops the sync with an
+  error and removes nothing (#917). See docs/cloud-documents.md.
+- **Cloud folders sync their subfolders** (Google Drive and SharePoint/OneDrive, #925). A new folder
+  includes its subfolders (up to 5 levels, 200 subfolders), and the playlist plays in path order
+  (`2026-08-28/…` before `2026-08-29/…`). Folders added before 3.2.6 keep syncing only their own
+  files until you press **Include subfolders** on them; their summary now says how many subfolders
+  they skip. If any subfolder cannot be listed, the rest still syncs and nothing is removed.
+- **Your own messages in the news widget** (#912, requested by @olchinga-de). Up to 20 lines of free
+  text (for example "Elevator out of service"), each with an optional time to stop showing it, in the
+  ticker, the headlines look, or on their own without a feed.
+- **Samsung MagicINFO in the import wizard** (#903): a step-by-step guide for moving off MagicINFO
+  before its end of support, and a "moving off MagicINFO" page on the site.
+- **Samsung Tizen: the live debug log works** (#911). Turn it on from the screen's page to stream
+  the player's log, starting with the lines from before you turned it on; it stops on its own after
+  30 minutes.
+- **A social preview card** for shared screentinker.com links (#905, #906).
+- **Copyright and DMCA notices in the terms** of the hosted service, with its designated agent
+  (#922).
+- **For contributors:** an OWASP Top 10 static security scan and an `npm audit` gate run in CI. The
+  scan's baseline may only shrink; mark a reviewed line with `// security-ok(rule): reason`. See
+  CONTRIBUTING (#894). Operators: how to apply a fix between releases, docs/operations (#909).
+
+### Fixed (players)
+
+- **Raspberry Pi 3: videos showed a white screen** (#833, reported by @KiwasoVR; #907). Debian's
+  Qt 6.8 leaves out the video shaders OpenGL ES 2 GPUs need, so the player now ships its own copy,
+  only on Qt 6.8.1/6.8.2 where they are missing. Not yet confirmed on Pi 3 hardware; please report how it
+  goes. 1080p may still be too much for a Pi 3's memory.
+- **LG webOS shell without SCAP no longer claims it can update itself**; `/webos/version.json` is
+  readable from the packaged app, and the shell reads its config on webOS versions where `fetch`
+  fails on `file://` (#897).
+- **News ticker: a short message left the screen black between loops** (#921). Widget pages are
+  rendered as version 4, so screens that already show a ticker fetch the fixed page (#924).
+- **Samsung Tizen: a widget edited while on screen kept its old page** until the playlist was
+  reassigned. It now re-renders, as the web player does (#924).
+- **Curbside widget: long order numbers were cut off** ("Order ORD-20…" on a 1080p screen); the
+  order column takes the free space and the text shrinks to fit (#924).
+
+### Fixed (dashboard)
+
+- **The live debug log, system capture, player settings and Clear update cache were refused with
+  "invalid command type"** since 2.1.5, so the debug log panel opened and stayed empty (#908).
+- **Widgets: Save sometimes created a widget with no type and every save failed** until you left the
+  page, when the page rendered twice in a row (#916, plugin cards #919).
+- **Billing: someone on a trial could not buy the plan they were trialing** (the "Current" card had
+  no buttons), and sale prices showed one cent digit ($9.9) (#899).
+
+### Fixed (server)
+
+- **Xibo import downloaded no media on Xibo 3 and 4** (#920, reported by @lvh-oloRotonde). It used
+  `/library/download/{id}/{type}` as Xibo's API description says, but the CMS only routes
+  `/library/download/{id}`. An empty download (Xibo's sendfile mode set up wrong) is now named as
+  that, not "not an image, video or audio file".
+- **The import wizard's connection errors name the host and the real cause**: a name that does not
+  resolve, a private address with the `OUTBOUND_ALLOW_PRIVATE` hint on self-hosted, a reset
+  connection (#902, reported by @lvh-oloRotonde in #900).
+- **Images under `/assets/` can be shown by other sites** (Cross-Origin-Resource-Policy), so link
+  previews show their picture (#901).
+
+### Dependencies
+
+- **jimp 1.7.0** (zod 4): clears the 29 high `npm audit` findings that all came from zod 3 (#893).
+
+## 3.2.5
+
+Thanks to **@Omniflux** for the content inspector details (#884), **@Kirial** for the Grafana kiosk
+fix (#869), **@lpfxh** for reporting the incomplete Simplified Chinese (#882) and **@MashaWaleed**
+for the Android HTML widget crash report (#883). @Omniflux and @Kirial each authored 1 of the
+commits in this release.
+
+### ⚠️ Security
+
+Upgrade, especially on hosted or multi-tenant installs. All found in an internal review
+(GHSA-885f-qv76-v54j).
+
+- **Stored XSS in the playlist preview banner.** Layout, zone and item names were written into the
+  player's preview banner as HTML, on the dashboard's origin, so an editor could run script as an
+  admin who opened Playlist Preview. The banner is now plain text.
+- **Deleting another tenant's media through `subtitle_url`.** `PUT /api/content/:id` stored any
+  `subtitle_url`, and file clean-up only counted that one column, so deleting your own item could
+  delete another tenant's file. The route now only clears it, clean-up counts every file column,
+  and imports drop it.
+- **The template sandbox was skipped on the SSSP3 linked-widget path** (`?compat=sssp1228`), so a
+  template's script ran on the dashboard origin from a public URL. The template's sandbox CSP is
+  now applied there too.
+- **Pairing-code guesses were limited per exact IP.** With a dashboard session an attacker could
+  rotate addresses (an IPv6 /64) and keep guessing. Failures now count against the account and the
+  client network.
+- **A crafted HTML bundle could stall the server** (quadratic inlining on the main thread, uncapped
+  caches). The inliner is linear, the entry page is capped at 2 MB, and results are cached.
+- **Hosted: any organization owner could pre-register a verified account for any email** through
+  Add User. On hosted, accounts added by anyone but a platform admin now have no password and an
+  unverified address until the person sets a password from a link mailed only to them.
+
+### ⚠️ Behaviour changes
+
+- **Hosted Add User:** org owners and admins no longer set the new person's password. The person gets
+  an email to set it (valid 7 days, single use); without mail configured they use **Forgot
+  password**. Platform admins and self-hosted installs are unchanged.
+- **Using a password-reset link now also verifies the email address**, since it proves the inbox.
+- **HTML bundles whose entry page is over 2 MB** (or entry plus inlined assets over 8 MB) are now
+  refused with 413 instead of rendered.
+- **`PUT /api/content/:id` rejects a `subtitle_url`** other than `null`/`''` (clear) or its current
+  value: upload subtitles with `POST /api/content/:id/subtitle`.
+- **Old browsers opening `/player` go to `/player/legacy`** automatically (LG webOS 4 to 6,
+  Tizen-era Chromium), so "Play via URL" on those panels no longer shows a black screen.
+
+### Fixed (players)
+
+- **Android: a WebView renderer crash took the whole player down, or left zones black** (#883,
+  reported by @MashaWaleed; #888). Every WebView now handles a renderer crash, including the
+  full-screen view on a screen that starts straight into a zone layout and the replacement view after
+  a second crash. Zones, picture-in-picture and video-wall zones mount their content again in a fresh
+  WebView, at most 3 times a minute per area. On very old WebViews that run the renderer inside the
+  app, updating Android System WebView is still needed.
+- **Android: screenshots no longer show a stale frame of a stopped video**, and the player logs why
+  it declined to show standby content (#872).
+- **LG webOS / old Chromium: `/player` sends engines without modern syntax to `/player/legacy`.**
+
+### Fixed (dashboard)
+
+- **The weather widget's language list never loaded** (it always fell back to the dashboard's own
+  languages) (#889).
+- **Pages no longer throw errors when you leave them mid-load** (playlists, schedule, reviews,
+  triggers, workspace members, platform status debug) (#889).
+- **Platform → Users can assign hidden plans**, such as a customer's own plan (#885).
+
+### Added
+
+- **The content inspector shows more of an item's details**: MIME type, custom metadata, YouTube,
+  subtitle, audio guide and pre-rotation settings, RTSP TLS validation, and audio guide tracks
+  (#884, by @Omniflux).
+- **Simplified Chinese is complete** (#886, reported by @lpfxh): every dashboard string, and the
+  Traffic page no longer falls back to English. Machine-translated; corrections are welcome.
+
+### Fixed (server)
+
+- **Grafana dashboards on screens showed Grafana's sidebar, top bar and toolbar again on Grafana
+  13.3** (#869, by @Kirial). From 13.3, Grafana no longer treats the bare `kiosk` that ScreenTinker
+  sent as kiosk mode. ScreenTinker now sends `kiosk=1`, which is kiosk mode on Grafana 13.0 and 13.3
+  alike. Single-panel widgets were not affected.
+- **Email verification failed for people whose company scans links in email** (#876). Microsoft
+  Defender Safe Links, Mimecast, Proofpoint and similar open every link in a message before the
+  person does. The verification link verified on that first open, so the scanner used it up and the
+  person's own click showed "verification failed". The link now opens a **Confirm my email** page,
+  and only its button verifies. Opening an already-used link goes straight to sign-in as verified
+  instead of showing an error.
+- **A link scanner could publish a community hardware report without review** (#876). The review
+  email's **Approve and publish** and **Reject** links acted on the first open, so a scanner
+  following them decided the report. Each link now opens a page showing the report and a button,
+  and nothing changes until the button is pressed.
+
+### Dependencies
+
+- Server minor and patch updates (#881). better-sqlite3 stays on 13.0.x: 13.1 and 13.2 make a
+  corporate playlist lookup about 40x slower (#878). Refreshed Node, Go and Docker base images
+  (#873, #879, #880) and actions/setup-java (#874).
+
 ## 3.2.4
 
 ### ⚠️ Security
@@ -12,9 +213,10 @@ multi-tenant install.
   button that ran with a visitor's dashboard session when tapped. The render only follows http(s)
   or same-server paths (including pages saved before the fix), the API refuses other schemes
   (`KIOSK_BAD_ADDRESS`), and the render is a sandboxed null origin.
-- **The widget sandbox opt-out could expose other tenants' sessions on a shared server** (found in
-  an internal review). It is now self-hosted only: hosted orgs that had turned isolation off are
-  isolated again, and a text widget never renders same-origin, whatever the setting.
+- **The widget sandbox opt-out could expose other tenants' sessions on a shared server**
+  (GHSA-2cc7-p32g-q7f4, found in an internal review). It is now self-hosted only: hosted orgs that
+  had turned isolation off are isolated again, and a text widget never renders same-origin,
+  whatever the setting.
 - **Fingerprint reclaim could take over another tenant's offline screen** with a shared per-model
   fingerprint. Only per-install (salted) fingerprints reclaim a claimed screen, and the removed-screens
   list no longer returns raw fingerprints (re-adopt uses an opaque reference).

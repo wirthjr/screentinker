@@ -166,7 +166,8 @@ header.topbar {
   justify-content: center;
   padding: 16px;
 }
-.modal-overlay.open { display: flex; }
+.modal-overlay.open,
+.modal-overlay.active { display: flex; }
 .modal-card {
   width: 100%;
   max-width: 640px;
