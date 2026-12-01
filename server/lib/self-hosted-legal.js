@@ -96,11 +96,8 @@ function handler(opts) {
     const target = k.kind === 'terms' ? opts.termsUrl : opts.privacyUrl;
     // security-ok(open-redirect): the target is the operator's own TERMS_URL / PRIVACY_URL from the server environment, never request input
     if (target) return res.redirect(302, target);
-    res.setHeader('Cache-Control', 'no-cache');
-    res.setHeader('X-Robots-Tag', 'noindex');
-    const page = html(k.kind);
-    if (k.markdown) return res.type('text/markdown; charset=utf-8').send(opts.toMarkdown(page, `/legal/${k.kind}`, req));
-    return res.type('html').send(page);
+    // Serve Arco Player's own static /legal/terms.html and /legal/privacy.html pages.
+    return next();
   };
 }
 

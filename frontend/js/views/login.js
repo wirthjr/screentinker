@@ -85,7 +85,7 @@ export async function render(container) {
   const passkeyUsable = !isSetup && passkeysUsableHere(config.passkeys, { inApp: inManagerApp() });
 
   applyLoginBrandingDoc(branding);
-  const brandName = branding.brand_name || 'ScreenTinker';
+  const brandName = branding.brand_name || 'Arco Player';
   // Branded logo if set, else the default ScreenTinker glyph.
   const logoHtml = branding.logo_url
     ? `<img src="${brandEsc(branding.logo_url)}" alt="${brandEsc(brandName)}" style="max-height:48px;max-width:200px;margin:0 auto 12px;display:block">`
