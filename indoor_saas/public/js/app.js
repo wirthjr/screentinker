@@ -1037,8 +1037,8 @@ const app = {
         box.style.display = 'block';
         box.innerHTML = `
           <div style="display:flex; gap:8px; align-items:center;">
-            <input type="text" class="form-control" readonly value="${this.escapeHtml(data.token)}" style="font-size:12.5px; font-family:monospace;" onclick="this.select()">
-            <button class="btn btn-sm btn-primary" onclick="app.copyText('${this.escapeHtml(data.token)}')">Copiar Chave</button>
+            <input type="text" class="form-control" readonly value="${this.escape(data.token)}" style="font-size:12.5px; font-family:monospace;" onclick="this.select()">
+            <button class="btn btn-sm btn-primary" onclick="app.copyText('${this.escape(data.token)}')">Copiar Chave</button>
           </div>
           <small style="display:block; margin-top:4px; color:var(--text-muted);">Chave copiada! Esta ação substitui a chave st_ anterior deste cliente.</small>
         `;
