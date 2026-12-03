@@ -102,7 +102,23 @@ function ensureSaasSchema() {
       target_playlist_id TEXT,
       created_at INTEGER NOT NULL DEFAULT (strftime('%s','now'))
     );
+    CREATE TABLE IF NOT EXISTS saas_devices_meta (
+      device_id TEXT PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+      ownership_type TEXT NOT NULL DEFAULT 'company',
+      usage_mode TEXT NOT NULL DEFAULT 'shared',
+      tv_owner TEXT NOT NULL DEFAULT 'company',
+      box_owner TEXT NOT NULL DEFAULT 'company',
+      asset_code TEXT,
+      location_notes TEXT,
+      monthly_base_price REAL,
+      updated_at INTEGER NOT NULL DEFAULT (strftime('%s','now'))
+    );
   `);
+
+  const dmCols = new Set(db.prepare('PRAGMA table_info(saas_devices_meta)').all().map(c => c.name));
+  if (!dmCols.has('usage_mode')) {
+    db.exec("ALTER TABLE saas_devices_meta ADD COLUMN usage_mode TEXT NOT NULL DEFAULT 'shared'");
+  }
 
   const cols = new Set(db.prepare('PRAGMA table_info(saas_clients)').all().map(c => c.name));
   const alters = [
@@ -501,13 +517,63 @@ router.delete('/api/saas/clients/:id', (req, res) => {
 router.get('/api/saas/screens-and-playlists', (req, res) => {
   try {
     const wsId = getAdminWorkspaceId(req);
+    const devicesSql = `
+      SELECT d.id, d.name, d.status, d.ip_address, d.playlist_id, p.name as playlist_name,
+             COALESCE(dm.ownership_type, 'company') as ownership_type,
+             COALESCE(dm.usage_mode, 'shared') as usage_mode,
+             dm.asset_code, dm.location_notes, dm.monthly_base_price
+      FROM devices d
+      LEFT JOIN playlists p ON p.id = d.playlist_id
+      LEFT JOIN saas_devices_meta dm ON dm.device_id = d.id
+    `;
     const devices = wsId
-      ? db.prepare('SELECT d.id, d.name, d.status, d.ip_address, d.playlist_id, p.name as playlist_name FROM devices d LEFT JOIN playlists p ON p.id = d.playlist_id WHERE d.workspace_id = ? ORDER BY d.name ASC').all(wsId)
-      : db.prepare('SELECT d.id, d.name, d.status, d.ip_address, d.playlist_id, p.name as playlist_name FROM devices d LEFT JOIN playlists p ON p.id = d.playlist_id ORDER BY d.name ASC').all();
+      ? db.prepare(`${devicesSql} WHERE d.workspace_id = ? ORDER BY d.name ASC`).all(wsId)
+      : db.prepare(`${devicesSql} ORDER BY d.name ASC`).all();
     const playlists = wsId
       ? db.prepare('SELECT p.id, p.name, p.workspace_id, (SELECT count(*) FROM playlist_items WHERE playlist_id = p.id) as items_count FROM playlists p WHERE p.workspace_id = ? ORDER BY p.name ASC').all(wsId)
       : db.prepare('SELECT p.id, p.name, p.workspace_id, (SELECT count(*) FROM playlist_items WHERE playlist_id = p.id) as items_count FROM playlists p ORDER BY p.name ASC').all();
     res.json({ devices, playlists });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/api/saas/screens/:deviceId/meta', (req, res) => {
+  try {
+    const { deviceId } = req.params;
+    const wsId = getAdminWorkspaceId(req);
+    const device = wsId
+      ? db.prepare('SELECT id FROM devices WHERE id = ? AND workspace_id = ?').get(deviceId, wsId)
+      : db.prepare('SELECT id FROM devices WHERE id = ?').get(deviceId);
+    if (!device) return res.status(404).json({ error: 'Equipamento não encontrado' });
+
+    const { ownership_type, usage_mode, asset_code, location_notes, monthly_base_price } = req.body || {};
+    const validTypes = ['company', 'hybrid', 'client'];
+    const type = validTypes.includes(ownership_type) ? ownership_type : 'company';
+    const validUsage = ['shared', 'dedicated'];
+    const usage = validUsage.includes(usage_mode) ? usage_mode : 'shared';
+
+    const tvOwner = type === 'company' ? 'company' : 'client';
+    const boxOwner = type === 'client' ? 'client' : 'company';
+    const basePrice = monthly_base_price !== '' && monthly_base_price !== null && monthly_base_price !== undefined
+      ? parseFloat(monthly_base_price)
+      : null;
+
+    db.prepare(`
+      INSERT INTO saas_devices_meta (device_id, ownership_type, usage_mode, tv_owner, box_owner, asset_code, location_notes, monthly_base_price, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, strftime('%s','now'))
+      ON CONFLICT(device_id) DO UPDATE SET
+        ownership_type = excluded.ownership_type,
+        usage_mode = excluded.usage_mode,
+        tv_owner = excluded.tv_owner,
+        box_owner = excluded.box_owner,
+        asset_code = excluded.asset_code,
+        location_notes = excluded.location_notes,
+        monthly_base_price = excluded.monthly_base_price,
+        updated_at = strftime('%s','now')
+    `).run(deviceId, type, usage, tvOwner, boxOwner, asset_code || null, location_notes || null, Number.isFinite(basePrice) ? basePrice : null);
+
+    res.json({ success: true, message: 'Configuração de equipamento salva com sucesso!' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
