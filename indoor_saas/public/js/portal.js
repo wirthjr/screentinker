@@ -5,10 +5,11 @@ const portal = {
   data: null,
 
   init: async function() {
-    // Extrai o token da URL (/portal/:token ou ?token=...)
-    const pathParts = window.location.pathname.split('/');
-    if (pathParts[2]) {
-      this.token = pathParts[2];
+    // Extrai o token da URL (/gestao/portal/:token, /portal/:token ou ?token=...)
+    const pathParts = window.location.pathname.split('/').filter(Boolean);
+    const portalIdx = pathParts.indexOf('portal');
+    if (portalIdx !== -1 && pathParts[portalIdx + 1]) {
+      this.token = pathParts[portalIdx + 1];
     } else {
       const urlParams = new URLSearchParams(window.location.search);
       this.token = urlParams.get('token');

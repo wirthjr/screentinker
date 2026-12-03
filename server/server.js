@@ -1451,6 +1451,9 @@ app.use('/player', express.static(path.join(__dirname, 'player'), {
 }));
 
 // Painel SaaS Comercial Arco Indoor (Gestão de Clientes, Contratos e Mídia)
+app.get('/portal/:token', (req, res) => {
+  res.redirect(302, `/gestao/portal/${encodeURIComponent(req.params.token)}`);
+});
 try {
   app.use('/gestao', require('./routes/saas'));
 } catch (e) {

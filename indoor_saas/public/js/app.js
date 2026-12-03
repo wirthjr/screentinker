@@ -746,8 +746,8 @@ const app = {
           <strong style="font-size:14px; display:block; margin-bottom:4px;">🔗 Link Exclusivo do Anunciante (Autoatendimento):</strong>
           <p style="font-size:13px; color:var(--text-muted); margin-bottom:8px;">Envie este link para o cliente consultar o contrato, assinar o comodato e subir novas mídias:</p>
           <div style="display:flex; gap:8px;">
-            <input type="text" class="form-control" readonly value="${window.location.origin}/portal/${c.portal_token}" style="font-size:13px;" onclick="this.select()">
-            <button class="btn btn-sm btn-primary" onclick="app.copyText('${window.location.origin}/portal/${c.portal_token}')">Copiar</button>
+            <input type="text" class="form-control" readonly value="${window.location.origin}/gestao/portal/${c.portal_token}" style="font-size:13px;" onclick="this.select()">
+            <button class="btn btn-sm btn-primary" onclick="app.copyText('${window.location.origin}/gestao/portal/${c.portal_token}')">Copiar</button>
           </div>
         </div>
 
@@ -802,7 +802,7 @@ const app = {
     if (!d || !d.client) return;
     const c = d.client;
     const phone = (c.whatsapp || c.phone || '').replace(/\D/g, '');
-    const portalUrl = `${window.location.origin}/portal/${c.portal_token}`;
+    const portalUrl = `${window.location.origin}/gestao/portal/${c.portal_token}`;
     const msg = encodeURIComponent(
       `Olá ${c.name}! Segue o link do seu Portal Arco Indoor para conferir e assinar digitalmente o Termo de Comodato dos equipamentos:\n\n${portalUrl}`
     );
@@ -967,7 +967,7 @@ const app = {
   },
 
   copyPortalLink: function(token) {
-    const link = `${window.location.origin}/portal/${token}`;
+    const link = `${window.location.origin}/gestao/portal/${token}`;
     this.copyText(link);
     alert('Link exclusivo do cliente copiado:\n' + link);
   },
