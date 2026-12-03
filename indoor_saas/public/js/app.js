@@ -1,5 +1,26 @@
 'use strict';
 
+(function() {
+  const origFetch = window.fetch.bind(window);
+  window.fetch = async function(input, init = {}) {
+    const url = typeof input === 'string' ? input : (input && input.url) || '';
+    if (url.startsWith('/gestao/api/saas/')) {
+      const token = localStorage.getItem('token');
+      const headers = new Headers(init.headers || {});
+      if (token && !headers.has('Authorization')) {
+        headers.set('Authorization', `Bearer ${token}`);
+      }
+      const res = await origFetch(input, { ...init, headers });
+      if (res.status === 401) {
+        window.location.href = '/app#/login';
+        throw new Error('Autenticação necessária');
+      }
+      return res;
+    }
+    return origFetch(input, init);
+  };
+})();
+
 const app = {
   data: {
     dashboard: null,
