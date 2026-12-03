@@ -36,25 +36,304 @@
   }
   .hidden { display: none !important; }
 
-  /* Entry screen */
+  /* Entry screen — Emil Kowalski design-engineering: Mídia Indoor Split Studio */
   .entry-wrap {
     min-height: 100vh;
+    display: grid;
+    grid-template-columns: 1.08fr 0.92fr;
+    align-items: center;
+    gap: 48px;
+    padding: 36px clamp(20px, 5vw, 72px);
+    background:
+      radial-gradient(680px 420px at 18% 22%, rgba(249, 115, 22, 0.14), transparent 70%),
+      radial-gradient(560px 380px at 82% 80%, rgba(14, 165, 233, 0.09), transparent 70%),
+      #030712;
+    color: #F8FAFC;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .entry-showcase {
+    max-width: 540px;
+    justify-self: end;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .entry-brand-row {
     display: flex;
     align-items: center;
-    justify-content: center;
-    padding: 24px;
-    background: linear-gradient(160deg, #0c4a6e 0%, #0f172a 100%);
+    justify-content: space-between;
+    gap: 16px;
   }
+
+  .entry-brand-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    color: #FFFFFF;
+    font-weight: 800;
+    font-size: 16px;
+    letter-spacing: -0.02em;
+  }
+
+  .entry-brand-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    display: grid;
+    place-items: center;
+  }
+
+  .entry-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #94A3B8;
+    text-decoration: none;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.03);
+    transition: color 160ms var(--ease-out), border-color 160ms var(--ease-out), transform 140ms var(--ease-out);
+  }
+  .entry-back-link:active { transform: scale(0.97); }
+  @media (hover: hover) and (pointer: fine) {
+    .entry-back-link:hover { color: #FFFFFF; border-color: rgba(255, 255, 255, 0.2); }
+  }
+
+  .entry-hero-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #FB923C;
+    align-self: flex-start;
+  }
+
+  .entry-hero-title {
+    margin: 0;
+    font-size: clamp(28px, 3.2vw, 40px);
+    font-weight: 900;
+    letter-spacing: -0.035em;
+    line-height: 1.1;
+    color: #FFFFFF;
+  }
+
+  .entry-hero-title em {
+    font-style: normal;
+    color: #FB923C;
+  }
+
+  .entry-hero-desc {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.6;
+    color: #94A3B8;
+    max-width: 46ch;
+  }
+
+  /* Contextual Mídia Indoor Screen Preview Card */
+  .indoor-preview-card {
+    background: linear-gradient(180deg, rgba(15, 23, 42, 0.9), rgba(9, 13, 24, 0.95));
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-top: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 16px;
+    padding: 16px;
+    box-shadow: 0 28px 64px -18px rgba(0, 0, 0, 0.85);
+  }
+
+  .indoor-preview-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 700;
+    color: #94A3B8;
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    margin-bottom: 14px;
+  }
+
+  .indoor-live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: #34D399;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .indoor-live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #10B981;
+  }
+
+  .indoor-metrics-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+
+  .indoor-metric-tile {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 10px;
+    padding: 11px 12px;
+  }
+
+  .indoor-metric-tile strong {
+    display: block;
+    font-size: 16px;
+    font-weight: 800;
+    color: #FFFFFF;
+    margin-bottom: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .indoor-metric-tile span {
+    font-size: 11.5px;
+    color: #94A3B8;
+  }
+
   .entry-card {
     width: 100%;
-    max-width: 440px;
-    background: var(--surface);
-    border-radius: 16px;
-    padding: 32px;
-    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.25);
+    max-width: 430px;
+    justify-self: start;
+    background: #0B1120;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-top: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 18px;
+    padding: 32px 30px;
+    box-shadow: 0 32px 72px -18px rgba(0, 0, 0, 0.9);
   }
-  .entry-card h1 { font-size: 22px; margin: 0 0 6px; }
-  .sub { color: var(--muted); font-size: 13.5px; margin: 0 0 18px; line-height: 1.5; }
+
+  .entry-card h1 {
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    margin: 0 0 6px;
+    color: #FFFFFF;
+  }
+
+  .entry-wrap .sub {
+    color: #94A3B8;
+    font-size: 13.5px;
+    margin: 0 0 20px;
+    line-height: 1.5;
+  }
+
+  .entry-wrap label {
+    color: #CBD5E1;
+    font-size: 12.5px;
+    font-weight: 600;
+    margin: 14px 0 6px;
+  }
+
+  .entry-wrap input {
+    background: #060A14;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 10px;
+    padding: 11px 14px;
+    color: #F8FAFC;
+    font-size: 14px;
+    transition: border-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
+  }
+
+  .entry-wrap input::placeholder { color: #7C8EA6; }
+  .entry-wrap input:focus {
+    outline: none;
+    border-color: #F97316;
+    box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.35);
+  }
+
+  .pass-field-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .pass-field-wrap input { padding-right: 42px; }
+
+  .pass-toggle-btn {
+    position: absolute;
+    right: 8px;
+    width: 30px;
+    height: 30px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: #94A3B8;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: color 150ms var(--ease-out), background-color 150ms var(--ease-out), transform 130ms var(--ease-out);
+  }
+  .pass-toggle-btn:active { transform: scale(0.94); }
+  @media (hover: hover) and (pointer: fine) {
+    .pass-toggle-btn:hover { color: #E2E8F0; background: rgba(255, 255, 255, 0.06); }
+  }
+
+  .entry-wrap .btn {
+    border-radius: 10px;
+    padding: 12px 16px;
+    font-size: 14px;
+    font-weight: 700;
+    background: linear-gradient(135deg, #F97316, #EA580C);
+    box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    transition: transform 140ms var(--ease-out), filter 160ms var(--ease-out), opacity 150ms var(--ease-out);
+  }
+  .entry-wrap .btn:active { transform: scale(0.97); }
+  @media (hover: hover) and (pointer: fine) {
+    .entry-wrap .btn:hover:not(:disabled) { filter: brightness(1.08); }
+  }
+
+  .entry-wrap .btn.secondary {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #CBD5E1;
+    box-shadow: none;
+    font-weight: 600;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .entry-wrap .btn.secondary:hover { background: rgba(255, 255, 255, 0.08); color: #FFFFFF; }
+  }
+
+  .entry-wrap .msg.err {
+    background: rgba(239, 68, 68, 0.12);
+    color: #FCA5A5;
+    border: 1px solid rgba(239, 68, 68, 0.3);
+  }
+
+  @media (max-width: 920px) {
+    .entry-wrap {
+      grid-template-columns: 1fr;
+      gap: 28px;
+      padding: 24px 18px 40px;
+    }
+    .entry-showcase {
+      justify-self: center;
+      max-width: 430px;
+    }
+    .entry-hero-desc, .indoor-preview-card {
+      display: none;
+    }
+    .entry-card {
+      justify-self: center;
+    }
+  }
 
   /* Topbar */
   .topbar {
@@ -393,6 +672,27 @@
 
   <!-- TELA DE ACESSO -->
   <div id="entry" class="entry-wrap">
+    <div class="entry-showcase">
+      <div class="entry-brand-row">
+        <a href="/" class="entry-brand-link" aria-label="Arco Indoor Início">
+          <div class="entry-brand-icon">
+            <img src="assets/logo.png" alt="Arco Indoor" width="20" height="20" style="display:block;object-fit:contain;">
+          </div>
+          <span>ARCO <span style="color:#FB923C;">INDOOR</span></span>
+        </a>
+        <a href="/" class="entry-back-link">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg>
+          Voltar ao site
+        </a>
+      </div>
+
+      <span class="entry-hero-kicker">CMS DE MÍDIA INDOOR &amp; TV CORPORATIVA</span>
+      <h2 class="entry-hero-title">Sua rede de telas e <em>mídia indoor</em> em um só lugar.</h2>
+      <p class="entry-hero-desc">
+        Publique campanhas em segundos, organize grades por horário e acompanhe em tempo real todas as TVs conectadas da sua operação.
+      </p>
+    </div>
+
     <div class="entry-card">
       <h1>Portal do Cliente</h1>
       <p class="sub">Entre com seu e-mail e senha para gerenciar suas telas, mídias e grades de programação.</p>
@@ -402,23 +702,28 @@
         <label for="loginEmail">E-mail</label>
         <input id="loginEmail" type="email" placeholder="cliente@empresa.com.br" autocomplete="email">
         <label for="loginPassword">Senha</label>
-        <input id="loginPassword" type="password" placeholder="••••••••" autocomplete="current-password">
-        <div style="margin-top:16px">
+        <div class="pass-field-wrap">
+          <input id="loginPassword" type="password" placeholder="••••••••" autocomplete="current-password">
+          <button type="button" class="pass-toggle-btn" id="togglePassBtn" aria-label="Mostrar ou ocultar senha">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+        <div style="margin-top:18px">
           <button id="loginBtn" class="btn" style="width:100%">Entrar no Painel</button>
         </div>
         <div style="margin-top:14px;text-align:center">
-          <button type="button" id="showKeyLoginBtn" class="btn secondary sm">Entrar com chave de acesso (st_…)</button>
+          <button type="button" id="showKeyLoginBtn" class="btn secondary sm" style="width:100%">Entrar com chave de acesso (st_…)</button>
         </div>
       </div>
 
       <div id="loginKeyPane" class="hidden">
         <label for="keyInput">Chave de acesso</label>
         <input id="keyInput" type="password" placeholder="st_…" autocomplete="off" spellcheck="false">
-        <div style="margin-top:16px">
+        <div style="margin-top:18px">
           <button id="enterBtn" class="btn" style="width:100%">Acessar com Chave</button>
         </div>
         <div style="margin-top:14px;text-align:center">
-          <button type="button" id="showPassLoginBtn" class="btn secondary sm">Voltar para E-mail e Senha</button>
+          <button type="button" id="showPassLoginBtn" class="btn secondary sm" style="width:100%">Voltar para E-mail e Senha</button>
         </div>
       </div>
     </div>
@@ -745,5 +1050,16 @@
   </div>
 
   <script src="/js/agency-portal.js"></script>
+  <script>
+    (function () {
+      const toggle = document.getElementById('togglePassBtn');
+      const input = document.getElementById('loginPassword');
+      if (toggle && input) {
+        toggle.addEventListener('click', () => {
+          input.type = input.type === 'password' ? 'text' : 'password';
+        });
+      }
+    })();
+  </script>
 </body>
 </html>

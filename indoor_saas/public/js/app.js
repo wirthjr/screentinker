@@ -743,11 +743,11 @@ const app = {
         </div>
 
         <div style="background:var(--bg-input); border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:16px;">
-          <strong style="font-size:14px; display:block; margin-bottom:4px;">🔗 Link Exclusivo do Anunciante (Autoatendimento):</strong>
-          <p style="font-size:13px; color:var(--text-muted); margin-bottom:8px;">Envie este link para o cliente consultar o contrato, assinar o comodato e subir novas mídias:</p>
+          <strong style="font-size:14px; display:block; margin-bottom:4px;">🔗 Portal do Anunciante (/agency):</strong>
+          <p style="font-size:13px; color:var(--text-muted); margin-bottom:8px;">Envie este link para o cliente acessar o portal com o e-mail e senha cadastrados:</p>
           <div style="display:flex; gap:8px;">
-            <input type="text" class="form-control" readonly value="${window.location.origin}/gestao/portal/${c.portal_token}" style="font-size:13px;" onclick="this.select()">
-            <button class="btn btn-sm btn-primary" onclick="app.copyText('${window.location.origin}/gestao/portal/${c.portal_token}')">Copiar</button>
+            <input type="text" class="form-control" readonly value="${window.location.origin}/agency" style="font-size:13px;" onclick="this.select()">
+            <button class="btn btn-sm btn-primary" onclick="app.copyText('${window.location.origin}/agency')">Copiar</button>
           </div>
         </div>
 
@@ -966,10 +966,10 @@ const app = {
     return `https://wa.me/55${clean}?text=${msg}`;
   },
 
-  copyPortalLink: function(token) {
-    const link = `${window.location.origin}/gestao/portal/${token}`;
+  copyPortalLink: function() {
+    const link = `${window.location.origin}/agency`;
     this.copyText(link);
-    alert('Link exclusivo do cliente copiado:\n' + link);
+    alert('Link do Portal do Cliente (/agency) copiado:\n' + link);
   },
 
   copyText: function(t) {
