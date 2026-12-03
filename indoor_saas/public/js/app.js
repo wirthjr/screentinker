@@ -203,8 +203,9 @@ const app = {
             <span class="screen-pill">📺 ${c.screens_count || 1} TV(s)</span>
           </td>
           <td>${statusBadge}</td>
-          <td style="text-align:right;">
+          <td style="text-align:right; white-space:nowrap;">
             <button class="btn btn-sm btn-secondary" onclick="app.viewClientDetail('${c.id}')" title="Ver ficha completa">👁️ Ficha</button>
+            <button class="btn btn-sm btn-secondary" onclick="app.editClient('${c.id}')" title="Editar cliente e contrato">✏️ Editar</button>
             <button class="btn btn-sm btn-secondary" onclick="app.copyPortalLink('${c.portal_token}')" title="Copiar link do portal do cliente">🔗 Link Cliente</button>
             <button class="btn btn-sm btn-secondary" style="color:var(--danger);" onclick="app.deleteClient('${c.id}')" title="Excluir">🗑️</button>
           </td>
@@ -523,8 +524,51 @@ const app = {
     document.getElementById('formClient').reset();
     document.getElementById('clientId').value = '';
     document.getElementById('modalClientTitle').textContent = 'Novo Cliente Anunciante';
+    document.querySelectorAll('input[name="device_ids"]').forEach(cb => { cb.checked = false; });
     this.recalculateSuggestedPrice();
     this.openModal('modalClient');
+  },
+
+  editClient: async function(id) {
+    try {
+      const res = await fetch(`/gestao/api/saas/clients/${id}`);
+      const d = await res.json();
+      if (!res.ok || !d.client) throw new Error(d.error || 'Erro ao carregar cliente');
+
+      const c = d.client;
+      const co = d.contract || {};
+      const linkedIds = new Set((d.screens || []).map(s => s.device_id));
+
+      document.getElementById('formClient').reset();
+      document.getElementById('clientId').value = c.id;
+      document.getElementById('modalClientTitle').textContent = `Editar Cliente: ${c.company_name || c.name}`;
+      document.getElementById('clientName').value = c.name || '';
+      document.getElementById('clientCompany').value = c.company_name || '';
+      document.getElementById('clientDocument').value = c.document || '';
+      document.getElementById('clientWhatsapp').value = c.whatsapp || c.phone || '';
+      document.getElementById('clientEmail').value = c.email || '';
+      document.getElementById('clientStatus').value = c.status || 'active';
+      document.getElementById('clientNotes').value = c.notes || '';
+
+      const passEl = document.getElementById('clientPortalPassword');
+      if (passEl) passEl.value = '';
+      const autoPubEl = document.getElementById('clientAutoPublish');
+      if (autoPubEl) autoPubEl.checked = Boolean(c.auto_publish);
+
+      const modeEl = document.getElementById('contractMode');
+      if (modeEl) modeEl.value = co.contract_mode || (Number(co.monthly_price) === 0 ? 'shared_partner' : 'paid');
+      document.getElementById('contractPlan').value = co.plan_name || 'Spot 15s Individual';
+      document.getElementById('contractPrice').value = co.monthly_price !== undefined ? co.monthly_price : 150;
+      document.getElementById('contractDueDay').value = co.due_day || 10;
+
+      document.querySelectorAll('input[name="device_ids"]').forEach(cb => {
+        cb.checked = linkedIds.has(cb.value);
+      });
+
+      this.openModal('modalClient');
+    } catch (err) {
+      alert(err.message);
+    }
   },
 
   openDeviceMetaModal: function(deviceId) {
@@ -612,7 +656,10 @@ const app = {
 
   saveClient: async function(e) {
     e.preventDefault();
+    const clientId = document.getElementById('clientId').value;
     const checkedDevices = Array.from(document.querySelectorAll('input[name="device_ids"]:checked')).map(c => c.value);
+    const portalPassword = document.getElementById('clientPortalPassword')?.value || '';
+    const autoPublish = document.getElementById('clientAutoPublish')?.checked || false;
 
     const payload = {
       name: document.getElementById('clientName').value,
@@ -626,21 +673,25 @@ const app = {
       due_day: document.getElementById('contractDueDay').value,
       status: document.getElementById('clientStatus').value,
       notes: document.getElementById('clientNotes').value,
+      auto_publish: autoPublish,
       device_ids: checkedDevices
     };
+    if (portalPassword) payload.portal_password = portalPassword;
 
     try {
-      const res = await fetch('/gestao/api/saas/clients', {
-        method: 'POST',
+      const url = clientId ? `/gestao/api/saas/clients/${clientId}` : '/gestao/api/saas/clients';
+      const method = clientId ? 'PUT' : 'POST';
+      const res = await fetch(url, {
+        method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Erro ao cadastrar');
+      if (!res.ok) throw new Error(data.error || 'Erro ao salvar');
 
       this.closeModal('modalClient');
       await this.refreshAll();
-      alert('Cliente e contrato cadastrados com sucesso!');
+      alert(clientId ? 'Cliente e contrato atualizados com sucesso!' : 'Cliente e contrato cadastrados com sucesso!');
     } catch (err) {
       alert(err.message);
     }
