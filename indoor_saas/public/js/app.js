@@ -795,11 +795,13 @@ const app = {
 
         <div style="background:var(--bg-input); border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:16px;">
           <strong style="font-size:14px; display:block; margin-bottom:4px;">🔗 Portal do Anunciante (/agency):</strong>
-          <p style="font-size:13px; color:var(--text-muted); margin-bottom:8px;">Envie este link para o cliente acessar o portal com o e-mail e senha cadastrados:</p>
-          <div style="display:flex; gap:8px;">
-            <input type="text" class="form-control" readonly value="${window.location.origin}/agency" style="font-size:13px;" onclick="this.select()">
+          <p style="font-size:13px; color:var(--text-muted); margin-bottom:8px;">Envie este link para o cliente acessar o portal com o e-mail e senha cadastrados (ou gere uma chave st_ abaixo):</p>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <input type="text" class="form-control" readonly value="${window.location.origin}/agency" style="font-size:13px; flex:1; min-width:220px;" onclick="this.select()">
             <button class="btn btn-sm btn-primary" onclick="app.copyText('${window.location.origin}/agency')">Copiar</button>
+            <button class="btn btn-sm btn-secondary" onclick="app.generateClientAgencyKey('${c.id}')">🔑 Gerar Chave st_</button>
           </div>
+          <div id="generatedAgencyKeyBox" style="display:none; margin-top:10px;"></div>
         </div>
 
         <div style="display:flex; justify-content:flex-end;">
@@ -1021,6 +1023,29 @@ const app = {
     const link = `${window.location.origin}/agency`;
     this.copyText(link);
     alert('Link do Portal do Cliente (/agency) copiado:\n' + link);
+  },
+
+  generateClientAgencyKey: async function(clientId) {
+    try {
+      const res = await fetch(`/gestao/api/saas/clients/${clientId}/agency-key`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok || !data.token) throw new Error(data.error || 'Erro ao gerar chave de acesso');
+
+      this.copyText(data.token);
+      const box = document.getElementById('generatedAgencyKeyBox');
+      if (box) {
+        box.style.display = 'block';
+        box.innerHTML = `
+          <div style="display:flex; gap:8px; align-items:center;">
+            <input type="text" class="form-control" readonly value="${this.escapeHtml(data.token)}" style="font-size:12.5px; font-family:monospace;" onclick="this.select()">
+            <button class="btn btn-sm btn-primary" onclick="app.copyText('${this.escapeHtml(data.token)}')">Copiar Chave</button>
+          </div>
+          <small style="display:block; margin-top:4px; color:var(--text-muted);">Chave copiada! Esta ação substitui a chave st_ anterior deste cliente.</small>
+        `;
+      }
+    } catch (err) {
+      alert(err.message);
+    }
   },
 
   copyText: function(t) {

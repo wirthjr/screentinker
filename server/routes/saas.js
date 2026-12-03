@@ -685,6 +685,30 @@ router.post('/api/saas/media/:id/publish-to-tv', (req, res) => {
   }
 });
 
+router.post('/api/saas/clients/:id/agency-key', (req, res) => {
+  try {
+    const wsId = getAdminWorkspaceId(req);
+    const client = wsId
+      ? db.prepare('SELECT id, name, agency_token_id FROM saas_clients WHERE id = ? AND (workspace_id = ? OR workspace_id IS NULL)').get(req.params.id, wsId)
+      : db.prepare('SELECT id, name, agency_token_id FROM saas_clients WHERE id = ?').get(req.params.id);
+    if (!client) return res.status(404).json({ error: 'Cliente não encontrado' });
+    if (!client.agency_token_id) {
+      return res.status(400).json({ error: 'Nenhuma tela vinculada a este cliente ainda. Edite o cliente e vincule pelo menos uma TV.' });
+    }
+
+    const tok = db.prepare("SELECT id, revoked_at FROM api_tokens WHERE id = ? AND scope = 'agency'").get(client.agency_token_id);
+    if (!tok || tok.revoked_at) {
+      return res.status(400).json({ error: 'Acesso do cliente revogado ou inválido.' });
+    }
+
+    const raw = generateToken();
+    db.prepare('UPDATE api_tokens SET token_hash = ?, prefix = ? WHERE id = ?').run(hashToken(raw), displayPrefix(raw), tok.id);
+    res.json({ success: true, token: raw, prefix: displayPrefix(raw) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Arquivos estáticos e SPA
 router.use(express.static(PUBLIC_DIR));
 router.get('/portal/:token', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'portal.html')));
