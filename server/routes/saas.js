@@ -113,6 +113,24 @@ function ensureSaasSchema() {
       monthly_base_price REAL,
       updated_at INTEGER NOT NULL DEFAULT (strftime('%s','now'))
     );
+    CREATE TABLE IF NOT EXISTS saas_comodatos (
+      id TEXT PRIMARY KEY,
+      client_id TEXT NOT NULL REFERENCES saas_clients(id) ON DELETE CASCADE,
+      contract_id TEXT REFERENCES saas_contracts(id) ON DELETE SET NULL,
+      items_json TEXT NOT NULL DEFAULT '[]',
+      total_value REAL NOT NULL DEFAULT 0,
+      terms_text TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      signer_name TEXT,
+      signer_document TEXT,
+      signature_data TEXT,
+      signed_at INTEGER,
+      signed_ip TEXT,
+      signed_user_agent TEXT,
+      document_hash TEXT,
+      created_at INTEGER NOT NULL DEFAULT (strftime('%s','now')),
+      updated_at INTEGER NOT NULL DEFAULT (strftime('%s','now'))
+    );
   `);
 
   const dmCols = new Set(db.prepare('PRAGMA table_info(saas_devices_meta)').all().map(c => c.name));
@@ -211,7 +229,58 @@ router.get('/api/saas/portal/:token', (req, res) => {
     }
     const invoices = db.prepare('SELECT id, amount, due_date, status, payment_method FROM saas_invoices WHERE client_id = ? ORDER BY due_date DESC LIMIT 3').all(client.id);
     const media = db.prepare('SELECT id, title, file_name, file_path, duration_sec, status, created_at FROM saas_media WHERE client_id = ? ORDER BY created_at DESC').all(client.id);
-    res.json({ client, contract, screens, invoices, media });
+    const comodato = db.prepare('SELECT * FROM saas_comodatos WHERE client_id = ? ORDER BY created_at DESC LIMIT 1').get(client.id) || null;
+    res.json({ client, contract, screens, invoices, media, comodato });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/api/saas/portal/:token/sign-comodato', (req, res) => {
+  try {
+    const client = db.prepare('SELECT id, name, company_name FROM saas_clients WHERE portal_token = ?').get(req.params.token);
+    if (!client) return res.status(404).json({ error: 'Acesso inválido ou expirado' });
+
+    const { comodato_id, signer_name, signer_document, signature_data, accepted } = req.body || {};
+    if (!accepted) return res.status(400).json({ error: 'É necessário concordar com os termos do comodato.' });
+    if (!signer_name || !signer_document) {
+      return res.status(400).json({ error: 'Informe o nome completo e CPF/CNPJ do assinante.' });
+    }
+    if (!signature_data || !String(signature_data).startsWith('data:image/')) {
+      return res.status(400).json({ error: 'Assinatura digital na tela é obrigatória.' });
+    }
+
+    const comodato = comodato_id
+      ? db.prepare('SELECT * FROM saas_comodatos WHERE id = ? AND client_id = ?').get(comodato_id, client.id)
+      : db.prepare('SELECT * FROM saas_comodatos WHERE client_id = ? ORDER BY created_at DESC LIMIT 1').get(client.id);
+    if (!comodato) return res.status(404).json({ error: 'Termo de comodato não encontrado.' });
+    if (comodato.status === 'signed_digital') {
+      return res.status(400).json({ error: 'Este termo de comodato já foi assinado digitalmente.' });
+    }
+
+    const signedAt = Math.floor(Date.now() / 1000);
+    const signedIp = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').toString().split(',')[0].trim();
+    const userAgent = (req.headers['user-agent'] || '').toString().slice(0, 250);
+    const docHash = crypto
+      .createHash('sha256')
+      .update(`${comodato.terms_text}|${comodato.items_json}|${signer_name}|${signer_document}|${signedAt}`)
+      .digest('hex');
+
+    db.prepare(`
+      UPDATE saas_comodatos
+      SET status = 'signed_digital',
+          signer_name = ?,
+          signer_document = ?,
+          signature_data = ?,
+          signed_at = ?,
+          signed_ip = ?,
+          signed_user_agent = ?,
+          document_hash = ?,
+          updated_at = strftime('%s','now')
+      WHERE id = ?
+    `).run(String(signer_name).trim(), String(signer_document).trim(), signature_data, signedAt, signedIp, userAgent, docHash, comodato.id);
+
+    res.json({ success: true, message: 'Termo de Comodato assinado digitalmente com sucesso!', document_hash: docHash });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -319,16 +388,20 @@ router.get('/api/saas/clients/:id', (req, res) => {
     let screens = [];
     if (contract) {
       screens = db.prepare(`
-        SELECT cs.*, d.name as device_name, d.status as device_status, p.name as playlist_name
+        SELECT cs.*, d.name as device_name, d.status as device_status, p.name as playlist_name,
+               COALESCE(dm.ownership_type, 'company') as ownership_type,
+               dm.asset_code, dm.location_notes
         FROM saas_contract_screens cs
         LEFT JOIN devices d ON d.id = cs.device_id
         LEFT JOIN playlists p ON p.id = cs.playlist_id
+        LEFT JOIN saas_devices_meta dm ON dm.device_id = d.id
         WHERE cs.contract_id = ?
       `).all(contract.id);
     }
     const invoices = db.prepare('SELECT * FROM saas_invoices WHERE client_id = ? ORDER BY due_date DESC').all(client.id);
     const media = db.prepare('SELECT * FROM saas_media WHERE client_id = ? ORDER BY created_at DESC').all(client.id);
-    res.json({ client, contract, screens, invoices, media });
+    const comodato = db.prepare('SELECT * FROM saas_comodatos WHERE client_id = ? ORDER BY created_at DESC LIMIT 1').get(client.id) || null;
+    res.json({ client, contract, screens, invoices, media, comodato });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -704,6 +777,141 @@ router.post('/api/saas/clients/:id/agency-key', (req, res) => {
     const raw = generateToken();
     db.prepare('UPDATE api_tokens SET token_hash = ?, prefix = ? WHERE id = ?').run(hashToken(raw), displayPrefix(raw), tok.id);
     res.json({ success: true, token: raw, prefix: displayPrefix(raw) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+function buildComodatoData(client, devicesList, contractMode = 'paid') {
+  const items = devicesList
+    .filter(d => {
+      const own = d.ownership_type || 'company';
+      return own === 'company' || own === 'hybrid';
+    })
+    .map(d => {
+      const own = d.ownership_type || 'company';
+      const defaultVal = own === 'company' ? 1800.0 : 350.0;
+      const desc = own === 'company'
+        ? 'Televisor + TV Box (Kit Completo)'
+        : 'TV Box Player (Empréstimo)';
+      return {
+        device_id: d.id || d.device_id,
+        device_name: d.name || d.device_name || 'Tela',
+        ownership_type: own,
+        equipment_desc: desc,
+        asset_code: d.asset_code || 'A definir na instalação',
+        location_notes: d.location_notes || '',
+        replacement_value: defaultVal
+      };
+    });
+
+  const totalValue = items.reduce((sum, it) => sum + (Number(it.replacement_value) || 0), 0);
+  const clientLabel = client.company_name ? `${client.company_name} (${client.name})` : client.name;
+  const docLabel = client.document || 'Não informado';
+  const itemsLines = items.map((it, idx) =>
+    `${idx + 1}. ${it.device_name} — ${it.equipment_desc} | Patrimônio/Série: ${it.asset_code} | Valor de reposição: R$ ${it.replacement_value.toFixed(2)}`
+  ).join('\n');
+
+  const termsText = [
+    'TERMO DE COMODATO DE EQUIPAMENTOS ELETRÔNICOS — ARCO INDOOR',
+    '',
+    'COMODANTE: ARCO TECH / ARCO INDOOR MÍDIA DIGITAL',
+    `COMODATÁRIO: ${clientLabel} — CPF/CNPJ: ${docLabel}`,
+    '',
+    'CLÁUSULA 1ª — DO OBJETO:',
+    contractMode === 'shared_partner'
+      ? 'A COMODANTE entrega ao COMODATÁRIO, a título de comodato (empréstimo gratuito vinculado à parceria de TV Compartilhada / permuta de espaço para exibição de mídia da COMODANTE e de anunciantes da rede, sem cobrança mensal ao COMODATÁRIO), os equipamentos abaixo descritos:'
+      : 'A COMODANTE entrega ao COMODATÁRIO, a título de comodato (empréstimo gratuito vinculado à assinatura mensal vigente), os equipamentos abaixo descritos:',
+    itemsLines,
+    `Valor total declarado dos equipamentos: R$ ${totalValue.toFixed(2)}`,
+    '',
+    'CLÁUSULA 2ª — DA FINALIDADE E GUARDA:',
+    'Os equipamentos destinam-se exclusivamente à exibição de conteúdo pela plataforma Arco Indoor / ScreenTinker no estabelecimento do COMODATÁRIO, sendo vedada a cessão, sublocação, empréstimo a terceiros ou remoção sem autorização prévia.',
+    '',
+    'CLÁUSULA 3ª — DA CONSERVAÇÃO E DEVOLUÇÃO:',
+    'O COMODATÁRIO compromete-se a zelar pela integridade física e elétrica dos aparelhos. Em caso de encerramento ou cancelamento do contrato de assinatura, os equipamentos deverão ser devolvidos em perfeitas condições de funcionamento no prazo de até 5 (cinco) dias úteis, sob pena de cobrança do valor de reposição declarado acima em caso de extravio, dano por mau uso ou não devolução.',
+    '',
+    'CLÁUSULA 4ª — DA MANUTENÇÃO:',
+    'Defeitos naturais de funcionamento ou falhas de software serão reparados ou substituídos pela COMODANTE sem custo adicional ao COMODATÁRIO, desde que não decorram de queda, umidade, violação de lacre ou descarga elétrica.',
+    '',
+    'CLÁUSULA 5ª — DO FORO:',
+    'Fica eleito o foro da comarca da sede da COMODANTE para dirimir quaisquer dúvidas oriundas deste termo.'
+  ].join('\n');
+
+  return { items, totalValue, termsText };
+}
+
+router.post('/api/saas/clients/:id/comodato', (req, res) => {
+  try {
+    const client = db.prepare('SELECT * FROM saas_clients WHERE id = ?').get(req.params.id);
+    if (!client) return res.status(404).json({ error: 'Cliente não encontrado' });
+
+    const contract = db.prepare("SELECT * FROM saas_contracts WHERE client_id = ? AND status = 'active'").get(client.id);
+    let devicesList = [];
+    if (contract) {
+      devicesList = db.prepare(`
+        SELECT d.id, d.name,
+               COALESCE(dm.ownership_type, 'company') as ownership_type,
+               dm.asset_code, dm.location_notes
+        FROM saas_contract_screens cs
+        JOIN devices d ON d.id = cs.device_id
+        LEFT JOIN saas_devices_meta dm ON dm.device_id = d.id
+        WHERE cs.contract_id = ?
+      `).all(contract.id);
+    }
+
+    const comodatoDevices = devicesList.filter(d => d.ownership_type === 'company' || d.ownership_type === 'hybrid');
+    if (comodatoDevices.length === 0) {
+      return res.status(400).json({ error: 'Este cliente não possui telas da organização (TV ou TV Box) vinculadas ao contrato.' });
+    }
+
+    const contractMode = contract && Number(contract.monthly_price) === 0 ? 'shared_partner' : 'paid';
+    const { items, totalValue, termsText } = buildComodatoData(client, comodatoDevices, contractMode);
+    const comodatoId = crypto.randomUUID();
+    db.prepare(`
+      INSERT INTO saas_comodatos (id, client_id, contract_id, items_json, total_value, terms_text, status)
+      VALUES (?, ?, ?, ?, ?, ?, 'pending')
+    `).run(comodatoId, client.id, contract ? contract.id : null, JSON.stringify(items), totalValue, termsText);
+
+    const created = db.prepare('SELECT * FROM saas_comodatos WHERE id = ?').get(comodatoId);
+    res.json({ success: true, comodato: created });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/api/saas/comodatos/:id/mark-physical', (req, res) => {
+  try {
+    const comodato = db.prepare('SELECT * FROM saas_comodatos WHERE id = ?').get(req.params.id);
+    if (!comodato) return res.status(404).json({ error: 'Comodato não encontrado' });
+
+    db.prepare(`
+      UPDATE saas_comodatos
+      SET status = 'signed_physical',
+          signed_at = strftime('%s','now'),
+          updated_at = strftime('%s','now')
+      WHERE id = ?
+    `).run(req.params.id);
+
+    res.json({ success: true, message: 'Comodato marcado como assinado fisicamente.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/api/saas/comodatos/:id/mark-returned', (req, res) => {
+  try {
+    const comodato = db.prepare('SELECT * FROM saas_comodatos WHERE id = ?').get(req.params.id);
+    if (!comodato) return res.status(404).json({ error: 'Comodato não encontrado' });
+
+    db.prepare(`
+      UPDATE saas_comodatos
+      SET status = 'returned',
+          updated_at = strftime('%s','now')
+      WHERE id = ?
+    `).run(req.params.id);
+
+    res.json({ success: true, message: 'Equipamentos marcados como devolvidos.' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
