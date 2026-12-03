@@ -76,6 +76,55 @@
       </div>
     </div>
 
+    <!-- TERMO DE COMODATO (ASSINATURA DIGITAL) -->
+    <div class="card-panel" id="comodatoCard" style="display:none;">
+      <div class="panel-header">
+        <span class="panel-title">📄 Termo de Comodato de Equipamentos</span>
+        <span id="comodatoStatusBadge" class="badge badge-pending">⏳ Aguardando Assinatura</span>
+      </div>
+
+      <div id="comodatoTermsBox" style="background:var(--bg-input); border:1px solid var(--border); border-radius:8px; padding:14px; max-height:240px; overflow-y:auto; font-size:12.5px; color:#d1d5db; white-space:pre-wrap; line-height:1.55; margin-bottom:16px;"></div>
+
+      <!-- Formulário de Assinatura (quando pendente) -->
+      <form id="comodatoSignForm" onsubmit="portal.signComodato(event)" style="display:none;">
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-bottom:12px;">
+          <div class="form-group">
+            <label>Nome Completo do Responsável *</label>
+            <input type="text" id="signerName" class="form-control" placeholder="Seu nome completo" required>
+          </div>
+          <div class="form-group">
+            <label>CPF ou CNPJ *</label>
+            <input type="text" id="signerDocument" class="form-control" placeholder="000.000.000-00" required>
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-bottom:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <label style="margin:0;">Assine no quadro abaixo (use o dedo ou mouse) *</label>
+            <button type="button" class="btn btn-sm btn-secondary" onclick="portal.clearSignature()">Limpar</button>
+          </div>
+          <canvas id="signatureCanvas" width="680" height="160" style="width:100%; height:160px; background:#ffffff; border-radius:8px; border:1px solid var(--border); touch-action:none; cursor:crosshair; display:block;"></canvas>
+        </div>
+
+        <label style="display:flex; align-items:flex-start; gap:8px; font-size:13px; color:#d1d5db; margin-bottom:14px; cursor:pointer;">
+          <input type="checkbox" id="comodatoAccept" required style="margin-top:3px;">
+          <span>Li e concordo com os termos do Comodato acima e confirmo o recebimento/responsabilidade pelos equipamentos listados.</span>
+        </label>
+
+        <div style="display:flex; justify-content:flex-end; gap:10px;">
+          <button type="submit" class="btn btn-primary" id="btnSignComodato">✍️ Assinar Digitalmente</button>
+        </div>
+      </form>
+
+      <!-- Resumo quando já assinado -->
+      <div id="comodatoSignedInfo" style="display:none;">
+        <div id="comodatoAuditBox" style="background:rgba(34,197,94,0.08); border:1px solid rgba(34,197,94,0.25); border-radius:8px; padding:12px; font-size:12.5px; color:#d1d5db; margin-bottom:12px;"></div>
+        <div style="display:flex; justify-content:flex-end;">
+          <button type="button" class="btn btn-secondary" onclick="portal.printComodato()">🖨️ Imprimir / Salvar PDF</button>
+        </div>
+      </div>
+    </div>
+
     <!-- ENVIAR NOVO ANÚNCIO / SPOT -->
     <div class="card-panel">
       <div class="panel-header">
@@ -115,6 +164,6 @@
 
   </div>
 
-  <script src="/js/portal.js"></script>
+  <script src="/gestao/js/portal.js"></script>
 </body>
 </html>

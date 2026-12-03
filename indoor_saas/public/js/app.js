@@ -6,6 +6,7 @@ const app = {
     clients: [],
     screens: [],
     playlists: [],
+    plans: [],
     invoices: [],
     media: []
   },
@@ -13,71 +14,7 @@ const app = {
 
   init: async function() {
     this.setupTabs();
-    if (!this.getToken()) {
-      this.showLogin();
-      return;
-    }
-    this.hideLogin();
     await this.refreshAll();
-  },
-
-  getToken: function() {
-    return sessionStorage.getItem('gestao_jwt') || localStorage.getItem('st_token') || localStorage.getItem('token') || '';
-  },
-
-  showLogin: function(errMsg) {
-    const ov = document.getElementById('gestaoLoginOverlay');
-    if (ov) ov.style.display = 'flex';
-    const err = document.getElementById('gestaoLoginErr');
-    if (err) {
-      err.textContent = errMsg || '';
-      err.style.display = errMsg ? 'block' : 'none';
-    }
-  },
-
-  hideLogin: function() {
-    const ov = document.getElementById('gestaoLoginOverlay');
-    if (ov) ov.style.display = 'none';
-  },
-
-  login: async function(e) {
-    e.preventDefault();
-    const email = document.getElementById('gestaoEmail').value.trim();
-    const password = document.getElementById('gestaoPassword').value;
-    try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.token) {
-        this.showLogin(data.error || 'E-mail ou senha inválidos.');
-        return;
-      }
-      sessionStorage.setItem('gestao_jwt', data.token);
-      this.hideLogin();
-      await this.refreshAll();
-    } catch (err) {
-      this.showLogin('Erro de conexão ao autenticar.');
-    }
-  },
-
-  logout: function() {
-    sessionStorage.removeItem('gestao_jwt');
-    this.showLogin();
-  },
-
-  apiFetch: async function(path, opts = {}) {
-    const tok = this.getToken();
-    const headers = Object.assign({}, opts.headers || {}, tok ? { Authorization: 'Bearer ' + tok } : {});
-    const res = await fetch('/gestao' + path, Object.assign({}, opts, { headers }));
-    if (res.status === 401 || res.status === 403) {
-      sessionStorage.removeItem('gestao_jwt');
-      this.showLogin('Sessão expirada. Faça login novamente.');
-      throw new Error('Sessão expirada');
-    }
-    return res;
   },
 
   setupTabs: function() {
@@ -123,7 +60,7 @@ const app = {
   // 1. DASHBOARD
   loadDashboard: async function() {
     try {
-      const res = await this.apiFetch('/api/saas/dashboard');
+      const res = await fetch('/gestao/api/saas/dashboard');
       const d = await res.json();
       this.data.dashboard = d;
 
@@ -205,7 +142,7 @@ const app = {
   // 2. CLIENTES
   loadClients: async function() {
     try {
-      const res = await this.apiFetch('/api/saas/clients');
+      const res = await fetch('/gestao/api/saas/clients');
       this.data.clients = await res.json();
       this.renderClientsTable(this.data.clients);
     } catch (e) {
@@ -234,10 +171,12 @@ const app = {
           </td>
           <td>
             <div style="font-weight:500;">${this.escape(c.plan_name || 'Spot 15s')}</div>
-            <span style="font-size:13px; color:var(--text-muted);">Venc. dia ${c.due_day || 10}</span>
+            <span style="font-size:13px; color:var(--text-muted);">${c.contract_mode === 'shared_partner' ? '🤝 Permuta (TV Compartilhada)' : `Venc. dia ${c.due_day || 10}`}</span>
           </td>
           <td>
-            <strong style="color:var(--accent); font-size:14px;">${this.formatCurrency(c.monthly_price || 0)}</strong>
+            ${c.contract_mode === 'shared_partner' || Number(c.monthly_price) === 0
+              ? `<span class="badge badge-active" style="background:rgba(56,189,248,0.15); color:#38bdf8;">🤝 Permuta (R$ 0,00)</span>`
+              : `<strong style="color:var(--accent); font-size:14px;">${this.formatCurrency(c.monthly_price || 0)}</strong>`}
           </td>
           <td>
             <span class="screen-pill">📺 ${c.screens_count || 1} TV(s)</span>
@@ -271,15 +210,37 @@ const app = {
     this.renderClientsTable(filtered);
   },
 
-  // 3. TELAS E PLAYLISTS
+  // 3. TELAS, HARDWARE E PLANOS
+  getOwnershipInfo: function(type) {
+    const map = {
+      company: { label: '🏢 Nossa (TV + Box)', short: '🏢 Nossa', color: '#38bdf8', bg: 'rgba(56, 189, 248, 0.14)' },
+      hybrid:  { label: '📦 Mista (TV Cliente + Box Nosso)', short: '📦 Box Nosso', color: '#fbbf24', bg: 'rgba(251, 191, 36, 0.14)' },
+      client:  { label: '👤 Do Cliente (Própria)', short: '👤 Cliente', color: '#a78bfa', bg: 'rgba(167, 139, 250, 0.14)' }
+    };
+    return map[type] || map.company;
+  },
+
+  getScreenPrice: function(screen) {
+    if (screen && screen.monthly_base_price !== null && screen.monthly_base_price !== undefined && screen.monthly_base_price !== '') {
+      const custom = parseFloat(screen.monthly_base_price);
+      if (Number.isFinite(custom)) return custom;
+    }
+    const type = (screen && screen.ownership_type) || 'company';
+    const plan = (this.data.plans || []).find(p => p.ownership_type === type);
+    if (plan) return parseFloat(plan.monthly_price) || 0;
+    const defaults = { company: 250, hybrid: 180, client: 120 };
+    return defaults[type] || 150;
+  },
+
   loadScreensAndPlaylists: async function() {
     try {
-      const res = await this.apiFetch('/api/saas/screens-and-playlists');
+      const res = await fetch('/gestao/api/saas/screens-and-playlists');
       const d = await res.json();
       this.data.screens = d.devices || [];
       this.data.playlists = d.playlists || [];
+      this.data.plans = d.plans || [];
 
-      this.renderScreensGrid(this.data.screens);
+      this.filterScreens();
       this.renderModalDeviceCheckboxes(this.data.screens);
       this.renderPlaylistSelect(this.data.playlists);
     } catch (e) {
@@ -287,30 +248,64 @@ const app = {
     }
   },
 
+  filterScreens: function() {
+    const filterEl = document.getElementById('screenOwnershipFilter');
+    const filterVal = filterEl ? filterEl.value : 'all';
+    const all = this.data.screens || [];
+
+    const countsEl = document.getElementById('screensSummaryCounts');
+    if (countsEl) {
+      const cCompany = all.filter(s => (s.ownership_type || 'company') === 'company').length;
+      const cHybrid = all.filter(s => s.ownership_type === 'hybrid').length;
+      const cClient = all.filter(s => s.ownership_type === 'client').length;
+      countsEl.textContent = `Total: ${all.length} • 🏢 Nossas: ${cCompany} • 📦 Mistas: ${cHybrid} • 👤 Clientes: ${cClient}`;
+    }
+
+    const filtered = filterVal === 'all'
+      ? all
+      : all.filter(s => (s.ownership_type || 'company') === filterVal);
+    this.renderScreensGrid(filtered);
+  },
+
   renderScreensGrid: function(screens) {
     const container = document.getElementById('screensGrid');
     if (!screens.length) {
-      container.innerHTML = '<div style="color:var(--text-muted); padding:20px;">Nenhuma TV cadastrada no ScreenTinker. Conecte um player com o código de pareamento.</div>';
+      container.innerHTML = '<div style="color:var(--text-muted); padding:20px;">Nenhuma TV encontrada para este filtro.</div>';
       return;
     }
 
     container.innerHTML = screens.map(s => {
       const isOnline = s.status === 'online';
+      const own = this.getOwnershipInfo(s.ownership_type || 'company');
+      const price = this.getScreenPrice(s);
       return `
         <div class="card-panel" style="padding:16px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px;">
             <strong style="font-size:14px; color:#fff;">📺 ${this.escape(s.name)}</strong>
             <span class="badge ${isOnline ? 'badge-active' : 'badge-inactive'}">
               ${isOnline ? '● Online' : '○ Offline'}
             </span>
           </div>
+          <div style="margin-bottom:10px; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <span style="display:inline-block; padding:3px 8px; border-radius:6px; font-size:11px; font-weight:600; color:${own.color}; background:${own.bg};">
+                ${own.label}
+              </span>
+              <span style="display:inline-block; padding:3px 8px; border-radius:6px; font-size:11px; font-weight:600; color:${s.usage_mode === 'dedicated' ? '#f472b6' : '#34d399'}; background:${s.usage_mode === 'dedicated' ? 'rgba(244,114,182,0.14)' : 'rgba(52,211,153,0.14)'};">
+                ${s.usage_mode === 'dedicated' ? '🔒 Dedicada' : '🔀 Compartilhada'}
+              </span>
+            </div>
+            <strong style="font-size:12px; color:var(--accent);">${this.formatCurrency(price)}/mês</strong>
+          </div>
           <div style="font-size:12px; color:var(--text-muted); line-height:1.6;">
             <div>Playlist Atual: <strong style="color:var(--accent);">${this.escape(s.playlist_name || 'Sem playlist')}</strong></div>
             <div>IP Local: <code>${s.ip_address || '127.0.0.1'}</code></div>
+            ${s.asset_code ? `<div>Patrimônio: <strong style="color:#e5e7eb;">${this.escape(s.asset_code)}</strong></div>` : ''}
+            ${s.location_notes ? `<div>Local: ${this.escape(s.location_notes)}</div>` : ''}
           </div>
-          <div style="margin-top:14px; border-top:1px solid var(--border); padding-top:10px; display:flex; justify-content:space-between; align-items:center;">
-            <span style="font-size:13px; color:var(--text-muted);">Capacidade Comercial: 12 spots</span>
-            <button class="btn btn-sm btn-secondary" onclick="app.viewScreenMedia('${s.playlist_id || ''}', '${this.escape(s.name)}')">Ver Mídias</button>
+          <div style="margin-top:14px; border-top:1px solid var(--border); padding-top:10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <button class="btn btn-sm btn-secondary" onclick="app.openDeviceMetaModal('${s.id}')">⚙️ Equipamento</button>
+            <button class="btn btn-sm btn-secondary" onclick="app.showTab('tab-media')">Ver Mídias</button>
           </div>
         </div>
       `;
@@ -324,12 +319,68 @@ const app = {
       return;
     }
 
-    container.innerHTML = screens.map(s => `
-      <label class="checkbox-item">
-        <input type="checkbox" name="device_ids" value="${s.id}" checked>
-        <span><strong>${this.escape(s.name)}</strong> (${this.escape(s.playlist_name || 'Grade Padrão')})</span>
-      </label>
-    `).join('');
+    container.innerHTML = screens.map(s => {
+      const own = this.getOwnershipInfo(s.ownership_type || 'company');
+      const price = this.getScreenPrice(s);
+      return `
+        <label class="checkbox-item">
+          <input type="checkbox" name="device_ids" value="${s.id}" checked onchange="app.recalculateSuggestedPrice()">
+          <span>
+            <strong>${this.escape(s.name)}</strong>
+            <span style="font-size:11px; color:${own.color}; margin-left:4px;">[${own.short} • ${this.formatCurrency(price)}]</span>
+          </span>
+        </label>
+      `;
+    }).join('');
+  },
+
+  onContractModeChange: function() {
+    this.recalculateSuggestedPrice();
+  },
+
+  recalculateSuggestedPrice: function() {
+    const checkedIds = Array.from(document.querySelectorAll('input[name="device_ids"]:checked')).map(c => c.value);
+    const priceInput = document.getElementById('contractPrice');
+    const planInput = document.getElementById('contractPlan');
+    const modeEl = document.getElementById('contractMode');
+    const hintEl = document.getElementById('priceCalcHint');
+    if (!priceInput || !planInput) return;
+
+    const mode = modeEl ? modeEl.value : 'paid';
+    if (mode === 'shared_partner') {
+      priceInput.value = '0.00';
+      planInput.value = 'Parceria TV Compartilhada (Permuta)';
+      if (hintEl) {
+        hintEl.textContent = 'Permuta (R$ 0,00): não gera fatura mensal. Se a TV/Box for da organização, o Termo de Comodato será gerado automaticamente.';
+      }
+      return;
+    }
+
+    if (!checkedIds.length) {
+      if (hintEl) hintEl.textContent = 'Selecione pelo menos uma tela para calcular o valor sugerido.';
+      return;
+    }
+
+    const selectedScreens = (this.data.screens || []).filter(s => checkedIds.includes(s.id));
+    let total = 0;
+    const types = new Set();
+    selectedScreens.forEach(s => {
+      total += this.getScreenPrice(s);
+      types.add(s.ownership_type || 'company');
+    });
+
+    priceInput.value = total.toFixed(2);
+    if (types.size === 1) {
+      const onlyType = Array.from(types)[0];
+      const plan = (this.data.plans || []).find(p => p.ownership_type === onlyType);
+      if (plan) planInput.value = plan.name;
+    } else {
+      planInput.value = `Plano Misto (${selectedScreens.length} telas)`;
+    }
+
+    if (hintEl) {
+      hintEl.textContent = `Sugestão automática para ${selectedScreens.length} tela(s): ${this.formatCurrency(total)}/mês (editável manualmente acima).`;
+    }
   },
 
   renderPlaylistSelect: function(playlists) {
@@ -339,67 +390,51 @@ const app = {
     `).join('');
   },
 
-  // 4. MÍDIAS (carrega mídias reais das playlists do ScreenTinker + anúncios SaaS)
-  viewScreenMedia: function(playlistId, screenName) {
-    this.mediaFilter = playlistId ? { playlistId, screenName } : null;
-    this.showTab('tab-media');
-  },
-
-  clearMediaFilter: function() {
-    this.mediaFilter = null;
-    this.loadMedia();
-  },
-
+  // 4. MÍDIAS
   loadMedia: async function() {
+    // Carrega clientes com mídias
     const tbody = document.getElementById('mediaTableBody');
-    const f = this.mediaFilter;
-    const url = '/api/saas/media' + (f && f.playlistId ? ('?playlist_id=' + encodeURIComponent(f.playlistId)) : '');
-    let allMedia = [];
-    try {
-      const res = await this.apiFetch(url);
-      allMedia = await res.json();
-    } catch (e) {
-      allMedia = [];
+    const allMedia = [];
+    
+    for (const c of this.data.clients) {
+      if (c.media_count > 0) {
+        try {
+          const res = await fetch(`/gestao/api/saas/clients/${c.id}`);
+          const d = await res.json();
+          if (d.media && d.media.length) {
+            d.media.forEach(m => allMedia.push({ ...m, client_name: c.company_name || c.name }));
+          }
+        } catch {}
+      }
     }
 
     if (!allMedia.length) {
-      const msg = f
-        ? `Nenhuma mídia encontrada na grade da TV "${this.escape(f.screenName)}". <button class="btn btn-sm btn-secondary" style="margin-left:8px;" onclick="app.clearMediaFilter()">Ver todas as grades</button>`
-        : 'Nenhuma mídia encontrada nas playlists ainda.';
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--text-muted); padding:30px;">${msg}</td></tr>`;
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--text-muted); padding:30px;">Nenhum anúncio enviado ainda. Clique em "Fazer Upload de Novo Spot".</td></tr>';
       return;
     }
 
-    const filterBanner = f
-      ? `<tr><td colspan="7" style="background:var(--bg-secondary); font-size:12.5px; color:var(--text-muted);">Filtrando mídias da TV: <strong style="color:var(--text-primary);">${this.escape(f.screenName)}</strong> <button class="btn btn-sm btn-secondary" style="margin-left:10px;" onclick="app.clearMediaFilter()">Mostrar todas</button></td></tr>`
-      : '';
-
-    tbody.innerHTML = filterBanner + allMedia.map(m => {
-      const mb = m.file_size ? `${(m.file_size / (1024 * 1024)).toFixed(1)} MB` : '—';
-      const pub = m.playlist_status === 'published';
-      return `
+    tbody.innerHTML = allMedia.map(m => `
       <tr>
         <td>
           <strong style="display:block; font-size:14px;">${this.escape(m.title)}</strong>
-          <span style="font-size:12.5px; color:var(--text-muted);">${this.escape(m.file_name)}</span>
+          <span style="font-size:13px; color:var(--text-muted);">${this.escape(m.file_name)}</span>
         </td>
         <td>${this.escape(m.client_name)}</td>
-        <td><code>${this.escape(m.mime_type)}</code> • ${mb}</td>
-        <td><strong>${Math.round(m.duration_sec || 15)}s</strong></td>
-        <td><span class="screen-pill">📺 ${this.escape(m.playlist_name)}</span></td>
-        <td><span class="badge ${pub ? 'badge-active' : 'badge-pending'}">${pub ? '● No Ar na TV' : '○ Rascunho'}</span></td>
+        <td><code>${m.mime_type}</code> • ${(m.file_size / (1024*1024)).toFixed(1)} MB</td>
+        <td><strong>${m.duration_sec}s</strong></td>
+        <td><span class="screen-pill">TV / Playlist</span></td>
+        <td><span class="badge badge-active">● No Ar na TV</span></td>
         <td style="text-align:right;">
-          ${m.saas_media_id ? `<button class="btn btn-sm btn-primary" onclick="app.publishMediaDirectly('${m.saas_media_id}')">🚀 Publicar</button>` : '<span style="font-size:12px;color:var(--text-muted);">ScreenTinker</span>'}
+          <button class="btn btn-sm btn-primary" onclick="app.publishMediaDirectly('${m.id}')">🚀 Publicar na TV</button>
         </td>
       </tr>
-    `;
-    }).join('');
+    `).join('');
   },
 
   // 5. FINANCEIRO
   loadInvoices: async function() {
     try {
-      const res = await this.apiFetch('/api/saas/invoices');
+      const res = await fetch('/gestao/api/saas/invoices');
       this.data.invoices = await res.json();
       this.renderInvoicesTable(this.data.invoices);
     } catch (e) {
@@ -455,7 +490,7 @@ const app = {
   payInvoice: async function(invoiceId) {
     if (!confirm('Deseja confirmar o pagamento desta mensalidade?')) return;
     try {
-      await this.apiFetch(`/api/saas/invoices/${invoiceId}/pay`, { method: 'POST' });
+      await fetch(`/gestao/api/saas/invoices/${invoiceId}/pay`, { method: 'POST' });
       await this.refreshAll();
     } catch (e) {
       alert('Erro ao registrar pagamento: ' + e.message);
@@ -466,16 +501,97 @@ const app = {
   openNewClientModal: function() {
     document.getElementById('formClient').reset();
     document.getElementById('clientId').value = '';
-    document.getElementById('clientAutoPublish').checked = false;
     document.getElementById('modalClientTitle').textContent = 'Novo Cliente Anunciante';
+    this.recalculateSuggestedPrice();
     this.openModal('modalClient');
+  },
+
+  openDeviceMetaModal: function(deviceId) {
+    const screen = (this.data.screens || []).find(s => s.id === deviceId);
+    if (!screen) return;
+
+    document.getElementById('metaDeviceId').value = screen.id;
+    document.getElementById('metaModalTitle').textContent = `Equipamento: ${screen.name}`;
+    document.getElementById('metaOwnershipType').value = screen.ownership_type || 'company';
+    document.getElementById('metaUsageMode').value = screen.usage_mode || 'shared';
+    document.getElementById('metaAssetCode').value = screen.asset_code || '';
+    document.getElementById('metaLocationNotes').value = screen.location_notes || '';
+    document.getElementById('metaMonthlyBasePrice').value =
+      screen.monthly_base_price !== null && screen.monthly_base_price !== undefined ? screen.monthly_base_price : '';
+
+    this.openModal('modalDeviceMeta');
+  },
+
+  saveDeviceMeta: async function(e) {
+    e.preventDefault();
+    const deviceId = document.getElementById('metaDeviceId').value;
+    const payload = {
+      ownership_type: document.getElementById('metaOwnershipType').value,
+      usage_mode: document.getElementById('metaUsageMode').value,
+      asset_code: document.getElementById('metaAssetCode').value,
+      location_notes: document.getElementById('metaLocationNotes').value,
+      monthly_base_price: document.getElementById('metaMonthlyBasePrice').value
+    };
+
+    try {
+      const res = await fetch(`/gestao/api/saas/screens/${deviceId}/meta`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao salvar equipamento');
+
+      this.closeModal('modalDeviceMeta');
+      await this.loadScreensAndPlaylists();
+    } catch (err) {
+      alert(err.message);
+    }
+  },
+
+  openPlansModal: function() {
+    const container = document.getElementById('plansListContainer');
+    const plans = this.data.plans || [];
+    container.innerHTML = plans.map(p => {
+      const own = this.getOwnershipInfo(p.ownership_type);
+      return `
+        <div style="background:var(--bg-input); border:1px solid var(--border); border-radius:8px; padding:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:6px;">
+            <span style="font-size:11px; font-weight:600; padding:2px 8px; border-radius:6px; color:${own.color}; background:${own.bg};">${own.label}</span>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <input type="text" id="planName_${p.id}" class="form-control" value="${this.escape(p.name)}" style="flex:1; min-width:220px;">
+            <input type="number" step="0.01" id="planPrice_${p.id}" class="form-control" value="${Number(p.monthly_price).toFixed(2)}" style="width:130px;">
+            <button type="button" class="btn btn-sm btn-primary" onclick="app.savePlanPrice('${p.id}')">Salvar</button>
+          </div>
+          <div style="font-size:12px; color:var(--text-muted); margin-top:6px;">${this.escape(p.description || '')}</div>
+        </div>
+      `;
+    }).join('');
+    this.openModal('modalPlans');
+  },
+
+  savePlanPrice: async function(planId) {
+    const name = document.getElementById(`planName_${planId}`).value;
+    const monthly_price = document.getElementById(`planPrice_${planId}`).value;
+    try {
+      const res = await fetch(`/gestao/api/saas/plans/${planId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, monthly_price })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao atualizar plano');
+      await this.loadScreensAndPlaylists();
+      alert('Preço do plano atualizado!');
+    } catch (err) {
+      alert(err.message);
+    }
   },
 
   saveClient: async function(e) {
     e.preventDefault();
-    const clientId = document.getElementById('clientId').value;
     const checkedDevices = Array.from(document.querySelectorAll('input[name="device_ids"]:checked')).map(c => c.value);
-    const portalPassword = document.getElementById('clientPortalPassword').value;
 
     const payload = {
       name: document.getElementById('clientName').value,
@@ -483,28 +599,27 @@ const app = {
       document: document.getElementById('clientDocument').value,
       whatsapp: document.getElementById('clientWhatsapp').value,
       email: document.getElementById('clientEmail').value,
+      contract_mode: document.getElementById('contractMode') ? document.getElementById('contractMode').value : 'paid',
       plan_name: document.getElementById('contractPlan').value,
       monthly_price: document.getElementById('contractPrice').value,
       due_day: document.getElementById('contractDueDay').value,
       status: document.getElementById('clientStatus').value,
       notes: document.getElementById('clientNotes').value,
-      auto_publish: document.getElementById('clientAutoPublish').checked,
       device_ids: checkedDevices
     };
-    if (portalPassword) payload.portal_password = portalPassword;
 
     try {
-      const res = await this.apiFetch(clientId ? `/api/saas/clients/${clientId}` : '/api/saas/clients', {
-        method: clientId ? 'PUT' : 'POST',
+      const res = await fetch('/gestao/api/saas/clients', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Erro ao salvar cliente');
+      if (!res.ok) throw new Error(data.error || 'Erro ao cadastrar');
 
       this.closeModal('modalClient');
       await this.refreshAll();
-      alert(clientId ? 'Cliente atualizado com sucesso!' : 'Cliente e contrato cadastrados com sucesso!');
+      alert('Cliente e contrato cadastrados com sucesso!');
     } catch (err) {
       alert(err.message);
     }
@@ -513,7 +628,7 @@ const app = {
   deleteClient: async function(id) {
     if (!confirm('Tem certeza que deseja excluir este cliente e seus contratos?')) return;
     try {
-      await this.apiFetch(`/api/saas/clients/${id}`, { method: 'DELETE' });
+      await fetch(`/gestao/api/saas/clients/${id}`, { method: 'DELETE' });
       await this.refreshAll();
     } catch (err) {
       alert(err.message);
@@ -522,10 +637,25 @@ const app = {
 
   viewClientDetail: async function(id) {
     try {
-      const res = await this.apiFetch(`/api/saas/clients/${id}`);
+      const res = await fetch(`/gestao/api/saas/clients/${id}`);
       const d = await res.json();
       const c = d.client;
       const co = d.contract || {};
+      const com = d.comodato || null;
+      this.data.currentDetail = d;
+
+      const comStatusMap = {
+        pending: { label: '⏳ Aguardando Assinatura', cls: 'badge-pending' },
+        signed_digital: { label: '✅ Assinado Digitalmente', cls: 'badge-active' },
+        signed_physical: { label: '📝 Assinado Fisicamente', cls: 'badge-active' },
+        returned: { label: '📦 Equipamentos Devolvidos', cls: 'badge-inactive' }
+      };
+      const comStatus = com ? (comStatusMap[com.status] || comStatusMap.pending) : null;
+      let comItems = [];
+      if (com && com.items_json) {
+        try { comItems = JSON.parse(com.items_json); } catch (_) { comItems = []; }
+      }
+      const hasOrgHardware = (d.screens || []).some(s => (s.ownership_type || 'company') !== 'client');
 
       document.getElementById('detailClientName').textContent = c.company_name || c.name;
       const container = document.getElementById('detailContent');
@@ -549,19 +679,54 @@ const app = {
           <strong style="font-size:14px; display:block; margin-bottom:6px;">📺 Telas / TVs Contratadas:</strong>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             ${(d.screens && d.screens.length) 
-              ? d.screens.map(s => `<span class="screen-pill">📺 ${this.escape(s.device_name || 'TV')} (${this.escape(s.playlist_name || 'Grade Principal')})</span>`).join('')
+              ? d.screens.map(s => {
+                  const own = this.getOwnershipInfo(s.ownership_type || 'company');
+                  return `<span class="screen-pill">📺 ${this.escape(s.device_name || 'TV')} (${this.escape(s.playlist_name || 'Grade Principal')}) <small style="color:${own.color}; margin-left:4px;">• ${own.short}</small></span>`;
+                }).join('')
               : '<span style="color:var(--text-muted); font-size:13px;">Nenhuma TV vinculada ainda.</span>'}
           </div>
         </div>
 
         <div style="background:var(--bg-input); border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:16px;">
-          <strong style="font-size:14px; display:block; margin-bottom:4px;">🔗 Portal do Cliente (Login com E-mail e Senha):</strong>
-          <p style="font-size:13px; color:var(--text-muted); margin-bottom:8px;">
-            E-mail de acesso: <strong>${this.escape(c.email || 'Não definido')}</strong> • Senha: <strong>${c.has_portal_password ? 'Configurada' : 'Não definida'}</strong>
-          </p>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+            <strong style="font-size:14px;">📄 Termo de Comodato de Equipamentos</strong>
+            ${comStatus ? `<span class="badge ${comStatus.cls}">${comStatus.label}</span>` : ''}
+          </div>
+          ${com ? `
+            <div style="font-size:12.5px; color:var(--text-muted); margin-bottom:8px;">
+              ${comItems.map(it => `<div>• <strong>${this.escape(it.device_name)}</strong> (${this.escape(it.equipment_desc)}) — Patr.: ${this.escape(it.asset_code)} • Valor: ${this.formatCurrency(it.replacement_value)}</div>`).join('')}
+              <div style="margin-top:6px; color:#e5e7eb;">Valor total declarado: <strong>${this.formatCurrency(com.total_value || 0)}</strong></div>
+              ${com.status === 'signed_digital' ? `
+                <div style="margin-top:8px; padding:8px; border-radius:6px; background:rgba(34,197,94,0.08); border:1px solid rgba(34,197,94,0.25); font-size:12px;">
+                  Assinado por <strong>${this.escape(com.signer_name || '')}</strong> (${this.escape(com.signer_document || '')})
+                  em ${com.signed_at ? new Date(com.signed_at * 1000).toLocaleString('pt-BR') : '-'}
+                  • IP: <code>${this.escape(com.signed_ip || '-')}</code><br>
+                  Hash SHA-256: <code style="word-break:break-all;">${this.escape(com.document_hash || '')}</code>
+                </div>
+              ` : ''}
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+              <button class="btn btn-sm btn-secondary" onclick="app.printComodato()">🖨️ Imprimir / PDF</button>
+              <button class="btn btn-sm btn-primary" onclick="app.sendComodatoWhatsApp()">📲 Enviar Link Assinatura</button>
+              ${com.status === 'pending' ? `<button class="btn btn-sm btn-secondary" onclick="app.markComodatoPhysical('${com.id}', '${c.id}')">✅ Marcar Assinado Físico</button>` : ''}
+              ${(com.status === 'signed_digital' || com.status === 'signed_physical') ? `<button class="btn btn-sm btn-secondary" onclick="app.markComodatoReturned('${com.id}', '${c.id}')">📦 Marcar Devolvido</button>` : ''}
+            </div>
+          ` : `
+            <p style="font-size:13px; color:var(--text-muted); margin-bottom:8px;">
+              ${hasOrgHardware
+                ? 'Este cliente possui equipamentos da organização vinculados, mas o termo de comodato ainda não foi gerado.'
+                : 'Este cliente utiliza apenas telas próprias (sem equipamentos da organização em comodato).'}
+            </p>
+            ${hasOrgHardware ? `<button class="btn btn-sm btn-primary" onclick="app.generateClientComodato('${c.id}')">📄 Gerar Termo de Comodato</button>` : ''}
+          `}
+        </div>
+
+        <div style="background:var(--bg-input); border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:16px;">
+          <strong style="font-size:14px; display:block; margin-bottom:4px;">🔗 Link Exclusivo do Anunciante (Autoatendimento):</strong>
+          <p style="font-size:13px; color:var(--text-muted); margin-bottom:8px;">Envie este link para o cliente consultar o contrato, assinar o comodato e subir novas mídias:</p>
           <div style="display:flex; gap:8px;">
-            <input type="text" class="form-control" readonly value="${window.location.origin}/agency" style="font-size:13px;" onclick="this.select()">
-            <button class="btn btn-sm btn-primary" onclick="app.copyText('${window.location.origin}/agency')">Copiar</button>
+            <input type="text" class="form-control" readonly value="${window.location.origin}/portal/${c.portal_token}" style="font-size:13px;" onclick="this.select()">
+            <button class="btn btn-sm btn-primary" onclick="app.copyText('${window.location.origin}/portal/${c.portal_token}')">Copiar</button>
           </div>
         </div>
 
@@ -574,6 +739,109 @@ const app = {
     } catch (e) {
       alert(e.message);
     }
+  },
+
+  generateClientComodato: async function(clientId) {
+    try {
+      const res = await fetch(`/gestao/api/saas/clients/${clientId}/comodato`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao gerar comodato');
+      await this.viewClientDetail(clientId);
+    } catch (e) {
+      alert(e.message);
+    }
+  },
+
+  markComodatoPhysical: async function(comodatoId, clientId) {
+    if (!confirm('Confirmar que o termo de comodato foi assinado fisicamente no papel?')) return;
+    try {
+      const res = await fetch(`/gestao/api/saas/comodatos/${comodatoId}/mark-physical`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao atualizar comodato');
+      await this.viewClientDetail(clientId);
+    } catch (e) {
+      alert(e.message);
+    }
+  },
+
+  markComodatoReturned: async function(comodatoId, clientId) {
+    if (!confirm('Confirmar que todos os equipamentos em comodato foram devolvidos pelo cliente?')) return;
+    try {
+      const res = await fetch(`/gestao/api/saas/comodatos/${comodatoId}/mark-returned`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao atualizar comodato');
+      await this.viewClientDetail(clientId);
+    } catch (e) {
+      alert(e.message);
+    }
+  },
+
+  sendComodatoWhatsApp: function() {
+    const d = this.data.currentDetail;
+    if (!d || !d.client) return;
+    const c = d.client;
+    const phone = (c.whatsapp || c.phone || '').replace(/\D/g, '');
+    const portalUrl = `${window.location.origin}/portal/${c.portal_token}`;
+    const msg = encodeURIComponent(
+      `Olá ${c.name}! Segue o link do seu Portal Arco Indoor para conferir e assinar digitalmente o Termo de Comodato dos equipamentos:\n\n${portalUrl}`
+    );
+    window.open(phone ? `https://wa.me/55${phone}?text=${msg}` : `https://wa.me/?text=${msg}`, '_blank');
+  },
+
+  printComodato: function() {
+    const d = this.data.currentDetail;
+    if (!d || !d.comodato) return;
+    const com = d.comodato;
+    const c = d.client;
+    const win = window.open('', '_blank', 'width=840,height=900');
+    if (!win) {
+      alert('Permita pop-ups para imprimir o Termo de Comodato.');
+      return;
+    }
+
+    const sigBlock = com.status === 'signed_digital' && com.signature_data
+      ? `
+        <div style="margin-top:28px; border:1px solid #cbd5e1; padding:14px; border-radius:6px; background:#f8fafc;">
+          <div style="font-weight:700; margin-bottom:8px;">ASSINATURA ELETRÔNICA REGISTRADA</div>
+          <img src="${com.signature_data}" style="max-height:90px; border-bottom:1px solid #94a3b8; padding-bottom:4px; margin-bottom:8px;" />
+          <div style="font-size:12px; color:#334155; line-height:1.5;">
+            <strong>Assinante:</strong> ${this.escape(com.signer_name || '')} — CPF/CNPJ: ${this.escape(com.signer_document || '')}<br>
+            <strong>Data/Hora:</strong> ${com.signed_at ? new Date(com.signed_at * 1000).toLocaleString('pt-BR') : '-'} | <strong>IP:</strong> ${this.escape(com.signed_ip || '-')}<br>
+            <strong>Hash SHA-256:</strong> <span style="font-family:monospace;">${this.escape(com.document_hash || '')}</span>
+          </div>
+        </div>
+      `
+      : `
+        <div style="display:flex; justify-content:space-between; gap:40px; margin-top:56px;">
+          <div style="flex:1; border-top:1px solid #000; padding-top:6px; text-align:center; font-size:12px;">
+            <strong>COMODANTE</strong><br>Arco Tech / Arco Indoor
+          </div>
+          <div style="flex:1; border-top:1px solid #000; padding-top:6px; text-align:center; font-size:12px;">
+            <strong>COMODATÁRIO</strong><br>${this.escape(c.company_name || c.name)}<br>CPF/CNPJ: ${this.escape(c.document || '___________________')}
+          </div>
+        </div>
+      `;
+
+    win.document.write(`
+      <!DOCTYPE html>
+      <html lang="pt-BR">
+      <head>
+        <meta charset="utf-8">
+        <title>Termo de Comodato - ${this.escape(c.company_name || c.name)}</title>
+        <style>
+          body { font-family: Arial, Helvetica, sans-serif; color:#0f172a; padding:36px 42px; line-height:1.6; font-size:13px; }
+          pre { white-space: pre-wrap; font-family: inherit; margin:0; }
+          @media print { body { padding: 16px; } }
+        </style>
+      </head>
+      <body>
+        <pre>${this.escape(com.terms_text)}</pre>
+        ${sigBlock}
+        <script>window.onload = () => { window.print(); };<\/script>
+      </body>
+      </html>
+    `);
+    win.document.close();
   },
 
   // UPLOAD DE MÍDIA
@@ -600,7 +868,7 @@ const app = {
     formData.append('mediaFile', document.getElementById('uploadFile').files[0]);
 
     try {
-      const res = await this.apiFetch('/api/saas/media/upload', {
+      const res = await fetch('/gestao/api/saas/media/upload', {
         method: 'POST',
         body: formData
       });
@@ -610,7 +878,7 @@ const app = {
       // Se selecionou playlist, já publica
       const playlistId = document.getElementById('uploadPlaylistId').value;
       if (playlistId && data.mediaId) {
-        await this.apiFetch(`/api/saas/media/${data.mediaId}/publish-to-tv`, {
+        await fetch(`/gestao/api/saas/media/${data.mediaId}/publish-to-tv`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ playlist_id: playlistId })
@@ -634,7 +902,7 @@ const app = {
     if (!playlistId) return;
 
     try {
-      const res = await this.apiFetch(`/api/saas/media/${mediaId}/publish-to-tv`, {
+      const res = await fetch(`/gestao/api/saas/media/${mediaId}/publish-to-tv`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ playlist_id: playlistId })

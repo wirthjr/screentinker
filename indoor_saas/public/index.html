@@ -3,35 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Gestão Comercial — ScreenTinker</title>
-  <script src="/js/theme-prime.js"></script>
-  <link rel="stylesheet" href="/css/variables.css">
-  <link rel="stylesheet" href="/css/reset.css">
-  <link rel="stylesheet" href="/css/main.css">
-  <link rel="stylesheet" href="/css/theme.css">
+  <title>Arco Indoor — Gestão Comercial de Mídia & Anunciantes</title>
   <link rel="stylesheet" href="/gestao/css/style.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
-  <!-- LOGIN GATE DO GESTÃO -->
-  <div id="gestaoLoginOverlay" style="display:none;position:fixed;inset:0;z-index:9999;background:radial-gradient(circle at top,#111827,#0b0f19 80%);align-items:center;justify-content:center;padding:20px;">
-    <div class="card-panel" style="width:100%;max-width:400px;padding:28px;">
-      <h2 style="margin:0 0 6px;color:#fff;font-size:22px;">Acesso Restrito — Gestão Comercial</h2>
-      <p style="font-size:13.5px;color:#cbd5e1;margin:0 0 16px;">Entre com seu usuário e senha de administrador do ScreenTinker.</p>
-      <div id="gestaoLoginErr" style="display:none;background:rgba(185,28,28,.35);color:#fecaca;padding:10px 12px;border-radius:8px;font-size:13px;margin-bottom:12px;"></div>
-      <form onsubmit="app.login(event)">
-        <div class="form-group">
-          <label>E-mail *</label>
-          <input type="email" id="gestaoEmail" class="form-control" required placeholder="admin@empresa.com">
-        </div>
-        <div class="form-group" style="margin-top:10px;">
-          <label>Senha *</label>
-          <input type="password" id="gestaoPassword" class="form-control" required placeholder="••••••••">
-        </div>
-        <button type="submit" class="btn btn-primary" style="width:100%;margin-top:16px;">Entrar no Gestão</button>
-      </form>
-    </div>
-  </div>
   <!-- SIDEBAR -->
   <aside class="sidebar">
     <div class="brand-box">
@@ -63,8 +39,6 @@
     <div class="sidebar-footer">
       <div>Banco: <strong>ScreenTinker Live</strong></div>
       <div class="badge badge-active">● Conectado</div>
-      <a href="/app" class="btn btn-secondary btn-sm" style="margin-top:10px;width:100%;justify-content:center;">📺 Ir para Telas (/app)</a>
-      <button type="button" class="btn btn-secondary btn-sm" style="margin-top:6px;width:100%;" onclick="app.logout()">Sair</button>
     </div>
   </aside>
 
@@ -180,11 +154,22 @@
       <!-- TAB 3: TELAS & OCUPAÇÃO DA GRADE -->
       <!-- ============================================== -->
       <section id="tab-screens" class="tab-content" style="display:none;">
-        <div class="panel-header" style="margin-bottom: 20px;">
+        <div class="panel-header" style="margin-bottom: 16px;">
           <div>
-            <span class="panel-title" style="font-size:18px;">📺 TVs da Rede e Ocupação de Spots</span>
-            <p style="font-size:13px; color:var(--text-muted); margin-top:4px;">Dispositivos gerenciados pelo ScreenTinker e sua grade de anunciantes contratados.</p>
+            <span class="panel-title" style="font-size:18px;">📺 TVs da Rede, Patrimônio e Ocupação</span>
+            <p style="font-size:13px; color:var(--text-muted); margin-top:4px;">Separe TVs e TV Boxes da organização (comodato) de telas próprias dos clientes.</p>
           </div>
+          <button class="btn btn-secondary" onclick="app.openPlansModal()">💰 Preços dos Planos</button>
+        </div>
+
+        <div class="filter-bar" style="margin-bottom: 16px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+          <select id="screenOwnershipFilter" class="select-filter" onchange="app.filterScreens()">
+            <option value="all">Todas as Telas</option>
+            <option value="company">🏢 Nossas (TV + TV Box)</option>
+            <option value="hybrid">📦 Mistas (TV Cliente + TV Box Nosso)</option>
+            <option value="client">👤 Do Cliente (Equipamento Próprio)</option>
+          </select>
+          <span id="screensSummaryCounts" style="font-size:13px; color:var(--text-muted);"></span>
         </div>
 
         <div id="screensGrid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px;">
@@ -302,18 +287,16 @@
           </div>
 
           <div class="form-group">
-            <label>E-mail de Acesso ao Portal *</label>
+            <label>E-mail</label>
             <input type="email" id="clientEmail" class="form-control" placeholder="cliente@empresa.com.br">
           </div>
 
-          <div class="form-group">
-            <label>Senha de Acesso ao Portal <small style="color:var(--text-muted)">(mín. 6 caracteres)</small></label>
-            <input type="password" id="clientPortalPassword" class="form-control" placeholder="Definir ou alterar senha">
-          </div>
-
-          <div class="form-group full" style="display:flex;align-items:center;gap:8px;">
-            <input type="checkbox" id="clientAutoPublish" style="width:auto;">
-            <label for="clientAutoPublish" style="margin:0;cursor:pointer;">Publicação direta nas TVs (sem precisar da minha aprovação a cada envio)</label>
+          <div class="form-group full">
+            <label>Modalidade do Contrato *</label>
+            <select id="contractMode" class="form-control" onchange="app.onContractModeChange()">
+              <option value="paid">💳 Anunciante / Assinante Pagante (gera mensalidade)</option>
+              <option value="shared_partner">🤝 Ponto Parceiro / TV Compartilhada (Permuta R$ 0,00 — cede espaço/TV sem cobrança)</option>
+            </select>
           </div>
 
           <div class="form-group">
@@ -346,6 +329,9 @@
             <div id="deviceCheckboxes" class="checkbox-group">
               <!-- Populado com as TVs do ScreenTinker -->
             </div>
+            <small id="priceCalcHint" style="display:block; margin-top:6px; font-size:12px; color:var(--text-muted);">
+              O valor sugerido é calculado automaticamente conforme a propriedade das telas marcadas (você pode ajustar manualmente acima).
+            </small>
           </div>
 
           <div class="form-group full">
@@ -422,6 +408,80 @@
 
       <div id="detailContent">
         <!-- Renderizado dinamicamente -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================== -->
+  <!-- MODAL: CONFIGURAR EQUIPAMENTO DA TELA -->
+  <!-- ============================================== -->
+  <div id="modalDeviceMeta" class="modal-overlay">
+    <div class="modal-card" style="max-width: 520px;">
+      <div class="modal-header">
+        <h3 id="metaModalTitle">Configurar Equipamento da Tela</h3>
+        <button class="close-btn" onclick="app.closeModal('modalDeviceMeta')">&times;</button>
+      </div>
+
+      <form id="formDeviceMeta" onsubmit="app.saveDeviceMeta(event)">
+        <input type="hidden" id="metaDeviceId">
+
+        <div class="form-group" style="margin-bottom:14px;">
+          <label>Propriedade do Hardware *</label>
+          <select id="metaOwnershipType" class="form-control">
+            <option value="company">🏢 Nossa Organização (TV + TV Box nossos / Comodato)</option>
+            <option value="hybrid">📦 Mista (TV do Cliente + TV Box nosso)</option>
+            <option value="client">👤 Do Cliente (TV e Player próprios do cliente)</option>
+          </select>
+        </div>
+
+        <div class="form-group" style="margin-bottom:14px;">
+          <label>Modo de Uso da Tela *</label>
+          <select id="metaUsageMode" class="form-control">
+            <option value="shared">🔀 TV Compartilhada (Rede de Anunciantes / Permuta)</option>
+            <option value="dedicated">🔒 Tela Dedicada (Exclusiva de um único cliente)</option>
+          </select>
+        </div>
+
+        <div class="form-group" style="margin-bottom:14px;">
+          <label>Patrimônio / Nº de Série (TV e/ou TV Box)</label>
+          <input type="text" id="metaAssetCode" class="form-control" placeholder="Ex: TV-012 / BOX-008">
+        </div>
+
+        <div class="form-group" style="margin-bottom:14px;">
+          <label>Local / Ponto de Instalação</label>
+          <input type="text" id="metaLocationNotes" class="form-control" placeholder="Ex: Recepção Clínica Vida - Centro">
+        </div>
+
+        <div class="form-group" style="margin-bottom:14px;">
+          <label>Valor Mensal Específico desta Tela (R$) <small style="color:var(--text-muted);">(opcional)</small></label>
+          <input type="number" step="0.01" id="metaMonthlyBasePrice" class="form-control" placeholder="Deixe vazio para usar o valor padrão do plano">
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:20px; border-top:1px solid var(--border); padding-top:16px;">
+          <button type="button" class="btn btn-secondary" onclick="app.closeModal('modalDeviceMeta')">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar Configuração</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============================================== -->
+  <!-- MODAL: PREÇOS DOS PLANOS POR TIPO DE TELA -->
+  <!-- ============================================== -->
+  <div id="modalPlans" class="modal-overlay">
+    <div class="modal-card" style="max-width: 640px;">
+      <div class="modal-header">
+        <h3>💰 Tabela de Preços dos Planos</h3>
+        <button class="close-btn" onclick="app.closeModal('modalPlans')">&times;</button>
+      </div>
+      <p style="font-size:13px; color:var(--text-muted); margin-bottom:16px;">
+        Estes valores são usados para sugerir automaticamente a mensalidade ao vincular telas em novos contratos.
+      </p>
+      <div id="plansListContainer" style="display:flex; flex-direction:column; gap:12px;">
+        <!-- Renderizado dinamicamente -->
+      </div>
+      <div style="display:flex; justify-content:flex-end; margin-top:20px; border-top:1px solid var(--border); padding-top:16px;">
+        <button type="button" class="btn btn-secondary" onclick="app.closeModal('modalPlans')">Fechar</button>
       </div>
     </div>
   </div>

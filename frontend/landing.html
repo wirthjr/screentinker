@@ -6,14 +6,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Arco Indoor | Plataforma de Mídia Indoor e Digital Signage em Nuvem</title>
   <meta name="description"
-    content="Plataforma de digital signage e mídia indoor com operação 100% offline-first, multi-zonas em tempo real, agendamento em nuvem e suporte nativo a Smart TVs, TV Box e Android.">
+    content="Plataforma de digital signage e mídia indoor com arquitetura offline-first (cache local de mídias), multi-zonas em tempo real, agendamento em nuvem e suporte nativo a Smart TVs, TV Box e Android.">
   <meta name="theme-color" content="#030712">
 
   <!-- Open Graph -->
   <meta property="og:type" content="website">
   <meta property="og:title" content="Arco Indoor | Mídia Indoor e Digital Signage Inteligente">
   <meta property="og:description"
-    content="Transforme qualquer TV em um canal poderoso de vendas e publicidade DOOH. 100% Offline-First.">
+    content="Transforme qualquer TV em um canal poderoso de vendas e publicidade DOOH com arquitetura Offline-First.">
   <meta property="og:image" content="assets/spots/spot-anuncie.webp">
 
   <link rel="icon" type="image/png" href="assets/icon-192.png">
@@ -449,21 +449,43 @@
     }
 
     /* ==========================================================================
-       TV SIMULATOR: ELEVATED CHASSIS & WALL PERSPECTIVE
+       TV SIMULATOR: ELEVATED CHASSIS & ANGLED PERSPECTIVE MOCKUP
        ========================================================================== */
     .tv-stage-container {
-      max-width: 780px;
+      max-width: 760px;
+      width: 100%;
+      aspect-ratio: 741 / 612;
       margin: 0 auto;
       position: relative;
       z-index: 2;
-      container-type: inline-size;
-      container-name: tvstage;
+    }
+
+    .tv-angled-scale-box {
+      width: 741px;
+      height: 612px;
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: 0 0;
+      transform: scale(var(--tv-scale, 1));
+      z-index: 2;
+    }
+
+    .tv-angled-chassis {
+      position: absolute;
+      inset: 0;
+      width: 741px;
+      height: 612px;
+      display: block;
+      pointer-events: none;
+      z-index: 1;
+      filter: drop-shadow(0 36px 65px rgba(0, 0, 0, 0.85));
     }
 
     /* TV Physical Bezel & Commercial Hardware Realism */
     .tv-wall-ambient-backlight {
       position: absolute;
-      inset: -20px -35px;
+      inset: 10px -10px 40px;
       border-radius: 36px;
       background: var(--stage-glow, rgba(250, 102, 14, 0.45));
       filter: blur(80px);
@@ -474,19 +496,19 @@
     }
 
     .tv-bezel-frame {
-      --chin-h: clamp(8px, 2cqw, 16px);
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 1000px;
+      height: 562.5px;
+      transform-origin: 0 0;
+      transform: matrix3d(0.50570441, -0.10003600, 0, -0.00028829, 0.00180766, 0.67321506, 0, 0.00000249, 0, 0, 1, 0, 11, 110, 0, 1);
+      container-type: inline-size;
+      container-name: tvstage;
       background: #000000;
-      border: clamp(4px, 1.1cqw, 8px) solid #141B26;
-      border-bottom: var(--chin-h) solid #10151E;
+      border: none;
       padding: 0;
-      border-radius: clamp(8px, 2cqw, 16px);
-      box-shadow:
-        0 0 0 1px rgba(255, 255, 255, 0.07),
-        0 45px 120px -20px rgba(0, 0, 0, 0.95),
-        0 20px 45px rgba(0, 0, 0, 0.8),
-        inset 0 1px 0 rgba(255, 255, 255, 0.1);
-      aspect-ratio: 16 / 9;
-      position: relative;
+      border-radius: 0;
       z-index: 2;
       overflow: hidden;
     }
@@ -1141,6 +1163,153 @@
     }
 
     /* ==========================================================================
+       TV CORPORATIVA SECTION (TEXTO ESQUERDA + VÍDEO DIREITA)
+       ========================================================================== */
+    .corp-tv-section {
+      padding: 44px 20px 90px;
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    .corp-tv-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 56px;
+      align-items: center;
+    }
+
+    .corp-tv-copy {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .corp-tv-copy p {
+      color: var(--text-muted);
+      font-size: 16px;
+      line-height: 1.65;
+      margin-bottom: 16px;
+      max-width: 54ch;
+    }
+
+    .corp-tv-copy p strong {
+      color: #E2E8F0;
+    }
+
+    .corp-tv-highlights {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin: 22px 0 28px;
+      max-width: 500px;
+    }
+
+    .corp-tv-pill {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-subtle);
+      border-top: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      font-size: 13px;
+      line-height: 1.35;
+      color: var(--text-muted);
+    }
+
+    .corp-tv-pill strong {
+      display: block;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #E2E8F0;
+      margin-bottom: 2px;
+    }
+
+    .corp-tv-pill svg {
+      width: 16px;
+      height: 16px;
+      margin-top: 2px;
+      flex-shrink: 0;
+      color: var(--primary);
+    }
+
+    .corp-tv-copy .btn-whatsapp-pill {
+      border-radius: var(--radius-full);
+      padding: 13px 24px;
+      font-size: 15px;
+      font-weight: 700;
+      align-self: flex-start;
+    }
+
+    .corp-tv-media {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .corp-tv-video-frame {
+      width: 100%;
+      max-width: 520px;
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.015));
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: var(--radius-lg);
+      padding: 10px;
+      box-shadow: 0 32px 80px -20px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(0, 0, 0, 0.5);
+    }
+
+    .corp-tv-video-frame video {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 9;
+      border-radius: calc(var(--radius-lg) - 6px);
+      background: #090D16;
+      object-fit: cover;
+    }
+
+    .corp-tv-video-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 6px 2px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .corp-tv-live-dot {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #FB923C;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .corp-tv-live-dot::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #22C55E;
+      box-shadow: 0 0 8px #22C55E;
+    }
+
+    @media (max-width: 992px) {
+      .corp-tv-grid {
+        grid-template-columns: 1fr;
+        gap: 36px;
+      }
+      .corp-tv-highlights {
+        max-width: 100%;
+      }
+    }
+
+    /* ==========================================================================
        SOCIAL PROOF STRIP
        ========================================================================== */
     .proof-banner {
@@ -1368,7 +1537,7 @@
        SEGMENTOS: INTERACTIVE SHOWCASE (EMIL KOWALSKI CRAFT & MOTION)
        ========================================================================== */
     .segments-section {
-      padding: 110px 20px;
+      padding: 110px 20px 44px;
       max-width: 1200px;
       margin: 0 auto;
       position: relative;
@@ -1609,7 +1778,7 @@
       flex-direction: column;
       align-items: center;
       width: 100%;
-      max-width: 380px;
+      max-width: 300px;
       margin: 0 auto;
       z-index: 2;
       opacity: 0;
@@ -1629,24 +1798,27 @@
       transition: background 600ms var(--ease-out);
     }
 
-    .seg-display-chassis {
+    .seg-vertical-chassis-img {
       position: relative;
       width: 100%;
-      aspect-ratio: 9 / 16;
-      min-height: 580px;
-      max-height: 700px;
-      background: #02050E;
+      height: auto;
+      display: block;
+      pointer-events: none;
+      z-index: 6;
+      user-select: none;
+    }
+
+    .seg-display-chassis {
+      position: absolute;
+      left: 10.43%;
+      right: 13.31%;
+      top: 0.99%;
+      bottom: 24.65%;
+      background: #050811;
       opacity: 0;
       pointer-events: none;
       will-change: opacity;
-      border: clamp(6px, 1.2vw, 9px) solid #161D29;
-      border-top: clamp(6px, 1.2vw, 9px) solid #222B3B;
-      border-radius: 20px;
-      box-shadow:
-        0 0 0 1px rgba(255, 255, 255, 0.08),
-        0 35px 90px -15px rgba(0, 0, 0, 0.95),
-        0 15px 35px rgba(0, 0, 0, 0.8),
-        inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      border-radius: 2px;
       display: flex;
       flex-direction: column;
       overflow: hidden;
@@ -1656,60 +1828,85 @@
     .seg-tv-glass-glare {
       position: absolute;
       inset: 0;
-      background: linear-gradient(140deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.015) 35%, transparent 65%);
+      background: linear-gradient(125deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.015) 30%, transparent 55%);
       pointer-events: none;
       z-index: 5;
     }
 
-    .seg-tv-chin {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 8px 16px;
-      background: linear-gradient(180deg, #101622, #080C14);
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
-      font-size: 11px;
-      letter-spacing: 0.12em;
-      color: #CBD5E1;
-      font-weight: 700;
-      user-select: none;
-      z-index: 3;
+    @keyframes segCardEnter {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
     }
 
-    .seg-tv-chin-led {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: #10B981;
-      box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.3);
+    @keyframes segPromoPulse {
+      0%, 100% {
+        box-shadow: 0 0 0 0 rgba(251, 146, 60, 0.15);
+      }
+      50% {
+        box-shadow: 0 0 22px 2px rgba(251, 146, 60, 0.28);
+      }
     }
 
-    .seg-tv-stand {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
+    @keyframes segTicketPulse {
+      0%, 100% {
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.18);
+      }
+      50% {
+        box-shadow: 0 0 24px 3px rgba(16, 185, 129, 0.35);
+      }
+    }
+
+    @keyframes segSheen {
+      0% { transform: translateX(-130%) skewX(-18deg); }
+      45%, 100% { transform: translateX(230%) skewX(-18deg); }
+    }
+
+    .seg-screen-viewport .gastro-item-row,
+    .seg-screen-viewport .gym-wod-card,
+    .seg-screen-viewport .gym-leaderboard-box,
+    .seg-screen-viewport .clinic-history-item,
+    .seg-screen-viewport .retail-promo-card {
+      animation: segCardEnter 420ms var(--ease-out) both;
+    }
+
+    .seg-screen-viewport .gastro-item-row:nth-child(2),
+    .seg-screen-viewport .clinic-history-item:nth-child(2),
+    .seg-screen-viewport .retail-promo-card:nth-child(2) {
+      animation-delay: 90ms;
+    }
+
+    .seg-screen-viewport .gastro-item-row:nth-child(3),
+    .seg-screen-viewport .clinic-history-item:nth-child(3),
+    .seg-screen-viewport .retail-promo-card:nth-child(3) {
+      animation-delay: 180ms;
+    }
+
+    .seg-screen-viewport .gastro-side-spotlight,
+    .seg-screen-viewport .retail-spotlight {
       position: relative;
-      z-index: 1;
-      margin-top: -1px;
-      width: 100%;
+      overflow: hidden;
+      animation: segCardEnter 440ms var(--ease-out) 120ms both, segPromoPulse 3.2s ease-in-out infinite;
     }
 
-    .seg-tv-stand-neck {
-      width: clamp(34px, 7vw, 44px);
-      height: clamp(20px, 3.5vw, 28px);
-      background: linear-gradient(180deg, #1C2433, #0A0E15);
-      border-radius: 0 0 6px 6px;
-      box-shadow: 0 8px 18px rgba(0, 0, 0, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.05);
-      border-top: none;
+    .seg-screen-viewport .gastro-side-spotlight::after,
+    .seg-screen-viewport .retail-spotlight::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      width: 45%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
+      pointer-events: none;
+      animation: segSheen 4.5s ease-in-out infinite;
     }
 
-    .seg-tv-stand-base {
-      width: clamp(160px, 34vw, 230px);
-      height: clamp(8px, 1.8vw, 12px);
-      background: linear-gradient(180deg, #242D3D, #0C1018);
-      border-radius: 999px;
-      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.07);
+    .seg-screen-viewport .clinic-ticket-card {
+      animation: segCardEnter 420ms var(--ease-out) both, segTicketPulse 2.6s ease-in-out infinite;
     }
 
     /* Scroll-driven morph: the traveling mini TV lands and becomes this chassis.
@@ -1747,11 +1944,13 @@
       z-index: 2;
       background: rgba(10, 15, 29, 0.95);
       border-bottom: 1px solid var(--border-subtle);
-      padding: 8px 14px;
+      padding: 5px 8px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 11px;
+      gap: 6px;
+      font-size: 8px;
+      white-space: nowrap;
       color: #94A3B8;
       backdrop-filter: blur(12px);
     }
@@ -1759,10 +1958,12 @@
     .seg-tv-status-left {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 4px;
       font-weight: 700;
-      font-size: 11.5px;
-      letter-spacing: 0.04em;
+      font-size: 8px;
+      letter-spacing: 0.03em;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .seg-pulse-dot {
@@ -1785,7 +1986,8 @@
       position: relative;
       z-index: 1;
       flex: 1;
-      padding: clamp(12px, 2vw, 16px);
+      width: 100%;
+      padding: 8px 10px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -2138,6 +2340,139 @@
       line-height: 1.35;
     }
 
+    /* Hardware Ownership Selector (Animated Segmented Bar) */
+    .hardware-selector-wrap {
+      max-width: 920px;
+      margin: 0 auto 28px;
+      padding: 0 12px;
+    }
+
+    .hardware-selector-title {
+      text-align: center;
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+
+    .hardware-segmented-track {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 4px;
+      background: rgba(3, 7, 18, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03), 0 4px 16px rgba(0, 0, 0, 0.35);
+      --active-index: 0;
+    }
+
+    .hardware-slider-thumb {
+      position: absolute;
+      top: 4px;
+      bottom: 4px;
+      left: 4px;
+      width: calc((100% - 8px) / 3);
+      background: rgba(255, 255, 255, 0.055);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 7px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+      transform: translateX(calc(var(--active-index, 0) * 100%));
+      transition: transform 240ms var(--ease-out);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .hardware-option-btn {
+      position: relative;
+      z-index: 2;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      padding: 13px 16px;
+      background: transparent;
+      border: none;
+      border-radius: 7px;
+      cursor: pointer;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.25;
+      transition: color 160ms ease, transform 140ms var(--ease-out);
+      user-select: none;
+    }
+
+    .hardware-option-btn:hover {
+      color: var(--text);
+    }
+
+    .hardware-option-btn:active {
+      transform: scale(0.97);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .hardware-slider-thumb,
+      .hardware-option-btn {
+        transition-duration: 0ms;
+      }
+    }
+
+    .hardware-option-btn.active {
+      color: #FFFFFF;
+    }
+
+    .hardware-option-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--cyan);
+      flex-shrink: 0;
+      opacity: 0.85;
+      transition: opacity 180ms ease;
+    }
+
+    .hardware-option-btn.active .hardware-option-icon {
+      opacity: 1;
+    }
+
+    .hardware-selector-caption {
+      margin-top: 10px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.45;
+      min-height: 20px;
+    }
+
+    .hardware-selector-caption strong {
+      color: #FB923C;
+      font-weight: 700;
+      margin-right: 6px;
+    }
+
+    @media (max-width: 720px) {
+      .hardware-segmented-track {
+        grid-template-columns: 1fr;
+        grid-auto-rows: 1fr;
+      }
+
+      .hardware-slider-thumb {
+        width: calc(100% - 8px);
+        height: calc((100% - 8px) / 3);
+        bottom: auto;
+        transform: translateY(calc(var(--active-index, 0) * 100%));
+      }
+
+      .hardware-option-btn {
+        padding: 12px 14px;
+        font-size: 13.5px;
+      }
+    }
+
     @media (max-width: 640px) {
       .segmented-control-container {
         padding: 0 8px;
@@ -2195,71 +2530,93 @@
     .pricing-tiers-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 20px;
+      gap: 14px;
       align-items: stretch;
     }
 
     .pricing-tier-card {
       position: relative;
-      background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      border-top: 1px solid var(--border-light);
-      border-radius: var(--radius-xl);
-      padding: 40px 32px;
+      background: rgba(3, 7, 18, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-top: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 10px;
+      padding: 24px 22px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
-      transition: transform 200ms var(--ease-out), border-color 200ms ease;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      transition: transform 200ms var(--ease-out), border-color 180ms ease, background-color 180ms ease, box-shadow 200ms var(--ease-out);
     }
 
     .plan-featured-badge {
       position: absolute;
-      top: -13px;
+      top: -11px;
       left: 50%;
       transform: translateX(-50%);
       background: linear-gradient(135deg, #EA580C, #C2410C);
       color: #FFFFFF;
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 800;
       letter-spacing: 0.08em;
-      padding: 6px 16px;
-      border-radius: 999px;
+      padding: 4px 12px;
+      border-radius: 6px;
       border: 1px solid rgba(255, 255, 255, 0.25);
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
       white-space: nowrap;
     }
 
     .pricing-tier-card.featured {
-      border-color: rgba(249, 115, 22, 0.45);
-      background: linear-gradient(180deg, #15223E 0%, var(--bg-card) 100%);
-      position: relative;
-      box-shadow: 0 24px 60px -10px rgba(0, 0, 0, 0.9);
+      border-color: rgba(250, 102, 14, 0.42);
+      border-top-color: rgba(251, 146, 60, 0.65);
+      background: linear-gradient(180deg, rgba(250, 102, 14, 0.08) 0%, rgba(3, 7, 18, 0.95) 45%);
+      box-shadow: inset 0 1px 0 rgba(251, 146, 60, 0.2);
     }
 
     @media (hover: hover) and (pointer: fine) {
       .pricing-tier-card:hover {
         transform: translateY(-4px);
+        border-color: rgba(255, 255, 255, 0.28);
+        border-top-color: rgba(255, 255, 255, 0.42);
+        background-color: rgba(10, 15, 28, 0.96);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 8px 24px rgba(0, 0, 0, 0.45);
+      }
+
+      .pricing-tier-card.featured:hover {
+        border-color: rgba(250, 102, 14, 0.72);
+        border-top-color: rgba(251, 146, 60, 0.85);
+        box-shadow: inset 0 1px 0 rgba(251, 146, 60, 0.3), 0 8px 24px rgba(250, 102, 14, 0.14);
+      }
+    }
+
+    .pricing-tier-card:active {
+      transform: translateY(-1px) scale(0.99);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .pricing-tier-card {
+        transition-duration: 0ms;
       }
     }
 
     .pricing-tier-card h3 {
-      font-size: 20px;
+      font-size: 17px;
       font-weight: 800;
       color: #FFFFFF;
-      margin-bottom: 8px;
+      margin-bottom: 4px;
     }
 
     .pricing-tier-card .price {
-      font-size: 40px;
+      font-size: 30px;
       font-weight: 900;
       letter-spacing: -0.04em;
       color: #FFFFFF;
-      margin: 14px 0 18px;
+      margin: 8px 0 10px;
     }
 
     .pricing-tier-card .price span {
-      font-size: 15px;
+      font-size: 13.5px;
       font-weight: 600;
       color: var(--text-muted);
       letter-spacing: normal;
@@ -2269,25 +2626,25 @@
       list-style: none;
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      margin: 24px 0;
+      gap: 8px;
+      margin: 14px 0 16px;
       border-top: 1px solid rgba(255, 255, 255, 0.08);
-      padding-top: 20px;
+      padding-top: 14px;
     }
 
     .pricing-tier-card ul li {
-      font-size: 14px;
+      font-size: 13px;
       color: #CBD5E1;
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
     }
 
     .pricing-tier-card ul li::before {
       content: "✓";
       color: var(--emerald);
       font-weight: 800;
-      font-size: 14px;
+      font-size: 13px;
       line-height: 1;
     }
 
@@ -2697,20 +3054,19 @@
         </div>
         <div class="brand-title">
           ARCO <span>INDOOR</span>
-          <span class="brand-tag">DOOH</span>
         </div>
       </a>
 
       <ul class="nav-menu">
-        <li><a href="#simulador">Simulador TV</a></li>
         <li><a href="#segmentos">Segmentos</a></li>
+        <li><a href="#tv-corporativa">TV Corporativa</a></li>
         <li><a href="#hardware">Hardware</a></li>
         <li><a href="#precos">Planos</a></li>
         <li><a href="#faq">Dúvidas</a></li>
       </ul>
 
       <div class="nav-cta-wrap">
-        <a href="/app" class="btn btn-glass btn-pill-sm">
+        <a href="/agency" class="btn btn-glass btn-pill-sm">
           Entrar no CMS
         </a>
         <a href="https://wa.me/5547997026699?text=Ol%C3%A1!%20Quero%20uma%20demonstra%C3%A7%C3%A3o%20do%20Arco%20Indoor"
@@ -2732,10 +3088,11 @@
   <div class="mobile-drawer-overlay" id="mobileDrawer">
     <a href="#simulador" onclick="toggleMobileMenu()">Simulador TV</a>
     <a href="#segmentos" onclick="toggleMobileMenu()">Segmentos</a>
+    <a href="#tv-corporativa" onclick="toggleMobileMenu()">TV Corporativa</a>
     <a href="#hardware" onclick="toggleMobileMenu()">Hardware Homologado</a>
     <a href="#precos" onclick="toggleMobileMenu()">Planos &amp; Preços</a>
     <a href="#faq" onclick="toggleMobileMenu()">Dúvidas Frequentes</a>
-    <a href="/app" class="btn btn-glass" style="text-align: center; margin-top: 10px;">Acessar CMS</a>
+    <a href="/agency" class="btn btn-glass" style="text-align: center; margin-top: 10px;">Acessar CMS</a>
     <a href="https://wa.me/5547997026699?text=Ol%C3%A1!%20Quero%20uma%20demonstra%C3%A7%C3%A3o%20do%20Arco%20Indoor"
       target="_blank" class="btn btn-whatsapp-pill" style="text-align: center;">Falar no WhatsApp</a>
   </div>
@@ -2753,26 +3110,18 @@
       <p class="hero-subtitle hero-anim hero-anim-1">
         O CMS de digital signage definitivo para gerenciar TVs comerciais, cardápios digitais interativos e redes de publicidade DOOH. Agendamento remoto instantâneo, widgets ao vivo e reprodução contínua sem depender da estabilidade da internet.
       </p>
-
-      <div class="hero-actions-row hero-anim hero-anim-2">
-        <a href="/app" class="btn btn-glow-primary btn-hero">
-          Começar Gratuitamente
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
-        </a>
-        <a href="https://wa.me/5547997026699?text=Ol%C3%A1!%20Quero%20uma%20demonstra%C3%A7%C3%A3o%20guiada%20do%20Arco%20Indoor"
-          target="_blank" class="btn btn-glass btn-hero">
-          Solicitar Demonstração Guiada
-        </a>
-      </div>
     </div>
 
     <!-- TV Showpiece Stage -->
-    <div class="tv-stage-container tv-stage-entrance">
+    <div class="tv-stage-container tv-stage-entrance" id="tvStageContainer">
       <!-- Ambient Backlight Wall Glow (Dynamic Ambilight) -->
       <div class="tv-wall-ambient-backlight" id="tvAmbientBacklight"></div>
 
-      <!-- TV Bezel -->
-      <div class="tv-bezel-frame">
+      <div class="tv-angled-scale-box">
+        <img src="assets/tv-angled-mockup.webp" class="tv-angled-chassis" alt="Televisor Corporativo Arco Indoor" width="741" height="612">
+
+        <!-- TV Bezel (Perspectiva 3D alinhada à tela do mock) -->
+        <div class="tv-bezel-frame">
         <div class="tv-glass-glare"></div>
 
         <div class="tv-multi-zone-grid">
@@ -2999,13 +3348,13 @@
             <div style="overflow: hidden; flex: 1; display: flex;">
               <div class="ticker-scroll-track">
                 <div class="ticker-content-item">
-                  <span><strong>ARCO INDOOR:</strong> Nova atualização traz operação 100% offline e agendamento instantâneo via nuvem.</span>
+                  <span><strong>ARCO INDOOR:</strong> Nova atualização traz cache local offline para mídias e agendamento instantâneo via nuvem.</span>
                   <span><strong>ECONOMIA:</strong> Mercado DOOH cresce 24% no Brasil puxado por telas em pontos comerciais.</span>
                   <span><strong>TECNOLOGIA:</strong> Sincronização inteligente reduz consumo de banda em até 85%.</span>
                   <span><strong>EXPANSÃO:</strong> Mais de 1.400 telas ativas conectadas em redes de varejo e franquias.</span>
                 </div>
                 <div class="ticker-content-item" aria-hidden="true">
-                  <span><strong>ARCO INDOOR:</strong> Nova atualização traz operação 100% offline e agendamento instantâneo via nuvem.</span>
+                  <span><strong>ARCO INDOOR:</strong> Nova atualização traz cache local offline para mídias e agendamento instantâneo via nuvem.</span>
                   <span><strong>ECONOMIA:</strong> Mercado DOOH cresce 24% no Brasil puxado por telas em pontos comerciais.</span>
                   <span><strong>TECNOLOGIA:</strong> Sincronização inteligente reduz consumo de banda em até 85%.</span>
                   <span><strong>EXPANSÃO:</strong> Mais de 1.400 telas ativas conectadas em redes de varejo e franquias.</span>
@@ -3015,12 +3364,18 @@
           </div>
         </div>
       </div>
-
-      <!-- Floor Stand -->
-      <div class="tv-stand">
-        <div class="tv-stand-neck"></div>
-        <div class="tv-stand-base"></div>
       </div>
+    </div>
+
+    <div class="hero-actions-row hero-anim hero-anim-2" style="margin-top: 28px; margin-bottom: 0;">
+      <a href="/app" class="btn btn-glow-primary btn-hero">
+        Começar Agora
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+      </a>
+      <a href="https://wa.me/5547997026699?text=Ol%C3%A1!%20Quero%20uma%20demonstra%C3%A7%C3%A3o%20guiada%20do%20Arco%20Indoor"
+        target="_blank" class="btn btn-glass btn-hero">
+        Solicitar Demonstração Guiada
+      </a>
     </div>
   </section>
 
@@ -3197,7 +3552,7 @@
 
           <a href="https://wa.me/5547997026699?text=Ol%C3%A1!%20Gostaria%20de%20ver%20uma%20demonstra%C3%A7%C3%A3o%20do%20Arco%20Indoor%20para%20Bares%20e%20Restaurantes"
             target="_blank" class="seg-action-btn" id="segCtaBtn">
-            <span id="segCtaText">Testar Telas para Bares e Restaurantes</span>
+            <span id="segCtaText">Quero Telas para Bares e Restaurantes</span>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
           </a>
         </div>
@@ -3206,6 +3561,7 @@
       <!-- Right Column: Living Screen Simulator Chassis (Vertical TV / Totem Portrait Mock) -->
       <div class="seg-vertical-tv-container">
         <div class="seg-vertical-wall-glow" id="segAmbientGlow"></div>
+        <img src="assets/tv-vertical-mockup.webp?v=2" class="seg-vertical-chassis-img" alt="Televisor Vertical Comercial Arco Indoor" width="556" height="1014">
         <div class="seg-display-chassis" id="segDisplayChassis" style="--seg-ambient-glow: rgba(249, 115, 22, 0.18);">
           <div class="seg-tv-glass-glare"></div>
 
@@ -3228,18 +3584,82 @@
           <div class="seg-screen-viewport" id="segScreenViewport">
             <!-- Injected via JavaScript -->
           </div>
+        </div>
+      </div>
+    </div>
+  </section>
 
-          <!-- TV Bottom Chin / Bezel with Brand & Power LED -->
-          <div class="seg-tv-chin">
-            <span>ARCO PORTRAIT DOOH</span>
-            <span class="seg-tv-chin-led" title="Status: Online 4K 60FPS"></span>
+  <!-- ========================================================================
+       TV CORPORATIVA: COMUNICAÇÃO INTERNA DO CHÃO DE FÁBRICA À MATRIZ
+       ======================================================================== -->
+  <section class="corp-tv-section" id="tv-corporativa">
+    <div class="corp-tv-grid">
+      <!-- TEXTO À ESQUERDA -->
+      <div class="corp-tv-copy reveal-on-scroll">
+        <span class="recall-kicker">TV CORPORATIVA &amp; ENDOMARKETING</span>
+        <h2 class="recall-headline">Democratize a comunicação <em class="serif-accent">do chão de fábrica à matriz</em></h2>
+        <p>
+          O e-mail corporativo funciona no administrativo, mas não alcança quem está na operação. A <strong>TV Corporativa</strong> substitui qualquer mural físico de papel por um canal ágil, sustentável e visível <strong>24 horas por dia</strong> — chegando fácil a todo o time.
+        </p>
+        <p>
+          Esqueça a troca manual com pendrive em telas distantes: atualize indicadores por setor em <strong>2 minutos</strong> e mantenha programação segmentada no ar — do chão de fábrica e <em>ManuTV</em> (manutenção e aniversariantes) até o refeitório, saguão, corredor de segurança e escritórios comerciais em outras cidades.
+        </p>
+
+        <div class="corp-tv-highlights">
+          <div class="corp-tv-pill">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            <div>
+              <strong>Chão de Fábrica &amp; Máquinas</strong>
+              Indicadores e metas direto na linha de produção.
+            </div>
+          </div>
+          <div class="corp-tv-pill">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <div>
+              <strong>Refeitório, Saguão &amp; Café</strong>
+              Avisos, segurança e aniversariantes em carrossel.
+            </div>
+          </div>
+          <div class="corp-tv-pill">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <div>
+              <strong>Atualização em 2 Minutos</strong>
+              Sem pendrive: publique para toda a rede na nuvem.
+            </div>
+          </div>
+          <div class="corp-tv-pill">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <div>
+              <strong>Fábrica &amp; Filiais em Sincronia</strong>
+              Comunicação contínua para equipes em trânsito.
+            </div>
           </div>
         </div>
 
-        <!-- TV Stand (Totem Pedestal) -->
-        <div class="seg-tv-stand">
-          <div class="seg-tv-stand-neck"></div>
-          <div class="seg-tv-stand-base"></div>
+        <a href="https://wa.me/5547997026699?text=Ol%C3%A1!%20Quero%20implantar%20TV%20Corporativa%20na%20minha%20empresa%20com%20o%20Arco%20Indoor"
+          target="_blank" class="btn btn-whatsapp-pill">
+          Quero implantar TV Corporativa
+        </a>
+      </div>
+
+      <!-- VÍDEO À DIREITA -->
+      <div class="corp-tv-media reveal-on-scroll stagger-1">
+        <div class="corp-tv-video-frame">
+          <video
+            src="assets/tv-corporativa.mp4"
+            poster="assets/tv-corporativa-poster.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            preload="metadata"
+            aria-label="Demonstração de TV Corporativa no chão de fábrica, refeitório, manutenção (ManuTV) e atualização em 2 minutos sem pendrive">
+          </video>
+          <div class="corp-tv-video-bar">
+            <span class="corp-tv-live-dot">24h no ar</span>
+            <span>Fábrica • Refeitório • Manutenção • Matriz</span>
+          </div>
         </div>
       </div>
     </div>
@@ -3302,18 +3722,35 @@
       </p>
     </div>
 
-    <!-- Segmented Control (Physical Slider Pill) -->
-    <div class="segmented-control-container reveal-on-scroll">
-      <div class="segmented-control-track">
-        <div class="segmented-slider-thumb" id="segmentedIndicator"></div>
-        <button class="segmented-tab-btn active" id="cycleMonthly">
-          <span class="seg-label-desktop">Faturamento Mensal</span>
-          <span class="seg-label-mobile">Mensal</span>
+    <!-- Seletor de Propriedade das Telas / Hardware -->
+    <div class="hardware-selector-wrap reveal-on-scroll">
+      <div class="hardware-selector-title">1. Como você vai usar as telas?</div>
+      <div class="hardware-segmented-track" id="hardwareModeGroup" role="radiogroup" aria-label="Tipo de equipamento das telas">
+        <div class="hardware-slider-thumb" aria-hidden="true"></div>
+
+        <button type="button" class="hardware-option-btn active" data-hardware="client" data-badge="Só Software" data-desc="Use suas próprias Smart TVs ou TV Boxes. Pague apenas pela assinatura da plataforma." role="radio" aria-checked="true" aria-pressed="true">
+          <span class="hardware-option-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          </span>
+          <span>Já tenho minhas telas</span>
         </button>
-        <button class="segmented-tab-btn" id="cycleAnnual">
-          <span class="seg-label-desktop">Faturamento Anual (Economize até 17%)</span>
-          <span class="seg-label-mobile">Anual <span class="seg-discount-badge">-17%</span></span>
+
+        <button type="button" class="hardware-option-btn" data-hardware="hybrid" data-badge="Comodato Box" data-desc="Você já tem a TV e nós fornecemos o TV Box configurado em comodato (plug &amp; play)." role="radio" aria-checked="false" aria-pressed="false">
+          <span class="hardware-option-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="10" rx="2"/><circle cx="7" cy="12" r="1"/><line x1="12" y1="12" x2="17" y2="12"/></svg>
+          </span>
+          <span>Tenho TV, preciso do Box</span>
         </button>
+
+        <button type="button" class="hardware-option-btn" data-hardware="company" data-badge="Comodato Completo" data-desc="Comodato completo com TV e TV Box da Arco Tech, manutenção e substituição garantida." role="radio" aria-checked="false" aria-pressed="false">
+          <span class="hardware-option-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 10.5l3 2.5 7-5.5"/></svg>
+          </span>
+          <span>Preciso de TV + TV Box</span>
+        </button>
+      </div>
+      <div class="hardware-selector-caption" id="hardwareModeCaption" aria-live="polite">
+        <strong>Só Software</strong> Use suas próprias Smart TVs ou TV Boxes. Pague apenas pela assinatura da plataforma.
       </div>
     </div>
 
@@ -3345,7 +3782,7 @@
         <div class="faq-grid-expander">
           <div class="faq-overflow-shield">
             <div class="faq-body-text">
-              Não! O Arco Indoor foi desenvolvido com arquitetura 100% Offline-First. Todos os vídeos, imagens e fontes são baixados na memória do aparelho. Se o Wi-Fi oscilar ou cair por horas, a grade de programação continua rodando normalmente sem interrupção de tela preta.
+              Não para a sua programação principal! O Arco Indoor usa arquitetura Offline-First: vídeos, imagens, fontes e a grade ficam salvos no cache local do aparelho e continuam rodando normalmente mesmo se a internet cair. Apenas conteúdos que dependem de conexão em tempo real (como YouTube, sites externos e widgets web) exigem acesso à internet para carregar ou atualizar.
             </div>
           </div>
         </div>
@@ -3602,7 +4039,7 @@
           <div class="faq-overflow-shield">
             <div class="faq-body-text">
               <ul class="update-notes-list">
-                <li>Nova <strong>Visão Simples</strong> guiada passo a passo, importador de mídias/playlists de outros sistemas e 14 modelos prontos com IA e banco de imagens gratuito.</li>
+                <li>Nova <strong>Visão Simples</strong> guiada passo a passo, importador de mídias/playlists de outros sistemas e 14 modelos prontos com IA e banco de imagens integrado.</li>
                 <li>Integração com câmeras de segurança ONVIF (com PTZ) e fluxos RTSPS criptografados, além de cardápios integrados com Square e Shopify.</li>
                 <li>Compartilhamento de tela do notebook para uma ou várias TVs simultaneamente e alertas instantâneos via Telegram.</li>
                 <li>Monitoramento inteligente de telas congeladas/em branco, previsão de programação futura, estimativa de energia/CO₂ e tradução automática de slides.</li>
@@ -3630,11 +4067,11 @@
         Pronto para transformar suas telas em um <em class="serif-accent" style="color: #FB923C;">canal lucrativo</em>?
       </h2>
       <p style="color: var(--text-muted); font-size: 18px; line-height: 1.6; margin-bottom: 38px;">
-        Crie sua conta agora mesmo e teste gratuitamente o Arco Indoor no seu computador ou televisor comercial.
+        Escolha seu plano e comece a operar o Arco Indoor no seu computador ou televisor comercial.
       </p>
       <div style="display: flex; justify-content: center; gap: 16px; flex-wrap: wrap;">
         <a href="/app" class="btn btn-glow-primary btn-hero">
-          Criar Conta e Começar Grátis
+          Começar Agora
         </a>
         <a href="https://wa.me/5547997026699?text=Ol%C3%A1!%20Gostaria%20de%20tirar%20d%C3%BAvidas%20sobre%20o%20Arco%20Indoor"
           target="_blank" class="btn btn-whatsapp-pill btn-hero">
@@ -3682,7 +4119,7 @@
         <ul>
           <li><a href="https://wa.me/5547997026699" target="_blank">WhatsApp Comercial</a></li>
           <li><a href="mailto:contato@arcosistemas.com.br">contato@arcosistemas.com.br</a></li>
-          <li><a href="/app#/login">Área do Cliente (CMS)</a></li>
+          <li><a href="/agency">Área do Cliente (CMS)</a></li>
         </ul>
       </div>
     </div>
@@ -3697,6 +4134,21 @@
        JAVASCRIPT: CONTROLLER, SIMULADORES E MOTIONS
        ======================================================================== -->
   <script>
+    // Scale angled TV mockup stage proportionally to fit any viewport width
+    (function initTvStageScale() {
+      const stage = document.getElementById('tvStageContainer');
+      if (!stage) return;
+      const updateScale = () => {
+        stage.style.setProperty('--tv-scale', (stage.clientWidth / 741).toFixed(5));
+      };
+      updateScale();
+      if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(updateScale).observe(stage);
+      } else {
+        window.addEventListener('resize', updateScale);
+      }
+    })();
+
     // Shared inline SVG icon set (replaces emoji iconography; single stroke language)
     const ICON_PATHS = {
       sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>',
@@ -3927,7 +4379,7 @@
           ],
           metricVal: '+32%',
           metricLabel: 'Aumento médio comprovado nas vendas de combos em destaque na tela',
-          ctaText: 'Testar Telas para Bares e Restaurantes',
+          ctaText: 'Quero Telas para Bares e Restaurantes',
           ctaUrl: 'https://wa.me/5547997026699?text=Ol%C3%A1!%20Gostaria%20de%20ver%20uma%20demonstra%C3%A7%C3%A3o%20do%20Arco%20Indoor%20para%20Bares%20e%20Restaurantes',
           tvStatus: 'CANAL: MENU BOARD DIGITAL',
           ambientGlow: 'rgba(249, 115, 22, 0.22)',
@@ -3998,7 +4450,7 @@
           ],
           metricVal: '+28%',
           metricLabel: 'Mais retenção de alunos e engajamento comunitário nos treinos diários',
-          ctaText: 'Testar Telas para Academias e CrossFit',
+          ctaText: 'Quero Telas para Academias e CrossFit',
           ctaUrl: 'https://wa.me/5547997026699?text=Ol%C3%A1!%20Gostaria%20de%20ver%20uma%20demonstra%C3%A7%C3%A3o%20do%20Arco%20Indoor%20para%20Academias%20e%20CrossFit',
           tvStatus: 'CANAL: WOD & PERFORMANCE',
           ambientGlow: 'rgba(56, 189, 248, 0.22)',
@@ -4066,7 +4518,7 @@
           ],
           metricVal: '-45%',
           metricLabel: 'Queda drástica na percepção do tempo de espera de pacientes na recepção',
-          ctaText: 'Testar Telas para Clínicas e Consultórios',
+          ctaText: 'Quero Telas para Clínicas e Consultórios',
           ctaUrl: 'https://wa.me/5547997026699?text=Ol%C3%A1!%20Gostaria%20de%20ver%20uma%20demonstra%C3%A7%C3%A3o%20do%20Arco%20Indoor%20para%20Cl%C3%ADnicas%20e%20Sa%C3%BAde',
           tvStatus: 'CANAL: RECEPÇÃO & SENHAS',
           ambientGlow: 'rgba(16, 185, 129, 0.22)',
@@ -4126,7 +4578,7 @@
           ],
           metricVal: '+40%',
           metricLabel: 'Giro mais rápido de produtos em promoção e economia total em panfletos de papel',
-          ctaText: 'Testar Telas para Supermercados e Varejo',
+          ctaText: 'Quero Telas para Supermercados e Varejo',
           ctaUrl: 'https://wa.me/5547997026699?text=Ol%C3%A1!%20Gostaria%20de%20ver%20uma%20demonstra%C3%A7%C3%A3o%20do%20Arco%20Indoor%20para%20Supermercados%20e%20Varejo',
           tvStatus: 'CANAL: ENCARTE & PDV',
           ambientGlow: 'rgba(239, 68, 68, 0.22)',
@@ -4237,12 +4689,69 @@
         }, 180);
       }
 
+      let autoRotatePausedUntil = 0;
+      let wodSeconds = 14 * 60 + 28;
+      let clinicTicketIdx = 0;
+      const clinicTickets = [
+        { num: 'C - 042', room: 'CONSULTÓRIO 03 • 2º ANDAR', doc: 'Dr. Marcos Silveira — Cardiologia &amp; Check-up Geral' },
+        { num: 'C - 043', room: 'SALA 02 • PEDIATRIA', doc: 'Dra. Helena Duarte — Atendimento Infantil' },
+        { num: 'A - 096', room: 'LABORATÓRIO • TÉRREO', doc: 'Coleta de Exames &amp; Triagem Rápida' }
+      ];
+
       tabs.forEach(tab => {
         tab.addEventListener('click', () => {
+          autoRotatePausedUntil = Date.now() + 14000;
           const segKey = tab.dataset.segment;
           switchSegment(segKey, tab);
         });
       });
+
+      const segStageWrap = document.getElementById('segmentos');
+      let isSegHovered = false;
+      if (segStageWrap) {
+        segStageWrap.addEventListener('mouseenter', () => { isSegHovered = true; });
+        segStageWrap.addEventListener('mouseleave', () => { isSegHovered = false; });
+      }
+
+      // Auto-cycle seg-glider tabs so all commercial segments animate in the vertical TV
+      setInterval(() => {
+        if (isSegHovered || Date.now() < autoRotatePausedUntil || tabs.length < 2) return;
+        const tabArr = Array.from(tabs);
+        const curIdx = tabArr.findIndex(t => t.classList.contains('active'));
+        const nextTab = tabArr[(curIdx + 1) % tabArr.length];
+        if (nextTab) switchSegment(nextTab.dataset.segment, nextTab);
+      }, 6500);
+
+      // Live per-second animations inside the active segment screen (WOD timer + Clinic ticket rotation)
+      setInterval(() => {
+        const activeTab = document.querySelector('.seg-nav-tab.active');
+        const activeKey = activeTab ? activeTab.dataset.segment : 'bares';
+        if (activeKey === 'academias' && viewport) {
+          const timerEl = viewport.querySelector('.gym-timer-num');
+          if (timerEl) {
+            wodSeconds = wodSeconds > 0 ? wodSeconds - 1 : (14 * 60 + 28);
+            const m = String(Math.floor(wodSeconds / 60)).padStart(2, '0');
+            const s = String(wodSeconds % 60).padStart(2, '0');
+            timerEl.innerHTML = `${m}:${s} <span style="font-size: 13px; color: #94A3B8;">/ 20:00</span>`;
+          }
+        }
+      }, 1000);
+
+      setInterval(() => {
+        const activeTab = document.querySelector('.seg-nav-tab.active');
+        const activeKey = activeTab ? activeTab.dataset.segment : 'bares';
+        if (activeKey === 'clinicas' && viewport) {
+          const numEl = viewport.querySelector('.clinic-ticket-number');
+          if (numEl && numEl.nextElementSibling && numEl.nextElementSibling.nextElementSibling) {
+            clinicTicketIdx = (clinicTicketIdx + 1) % clinicTickets.length;
+            const tk = clinicTickets[clinicTicketIdx];
+            numEl.textContent = tk.num;
+            numEl.nextElementSibling.textContent = tk.room;
+            numEl.nextElementSibling.innerHTML = tk.room;
+            numEl.nextElementSibling.nextElementSibling.innerHTML = tk.doc;
+          }
+        }
+      }, 3200);
 
       // Initial render & glider position
       const initialTab = document.querySelector('.seg-nav-tab.active') || tabs[0];
@@ -4324,23 +4833,42 @@
         }
       ];
 
-      const numFormat = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      let cycle = 'monthly';
+      let hardwareMode = 'client'; // 'client' | 'hybrid' | 'company'
+
+      const hardwareMeta = {
+        client: {
+          label: 'Equipamento próprio (Só Software)',
+          featureLine: '<strong>Telas próprias do cliente</strong> (você usa sua TV/player)'
+        },
+        hybrid: {
+          label: 'TV do cliente + TV Box Arco Tech (Comodato)',
+          featureLine: '<strong>Comodato TV Box Arco Tech</strong> (plug &amp; play na sua TV)'
+        },
+        company: {
+          label: 'TV + TV Box Arco Tech (Comodato Completo)',
+          featureLine: '<strong>Comodato TV + TV Box Arco Tech</strong> (solução completa)'
+        }
+      };
 
       function renderPlans() {
         const publicPlans = currentPlans.filter(p => p.active && p.id !== 'free' && (p.name || '').toLowerCase() !== 'free');
+        const hw = hardwareMeta[hardwareMode] || hardwareMeta.client;
 
-        grid.innerHTML = publicPlans.map((p, idx) => {
-          const isAnnual = cycle === 'annual';
-          const hasYearly = p.price_yearly > 0;
-          const rawPrice = isAnnual && hasYearly ? (p.price_yearly / 12) : p.price_monthly;
-          const isQuote = !(rawPrice > 0);
-          const formattedPrice = isQuote ? 'Sob Consulta' : 'R$ ' + numFormat.format(rawPrice);
+        grid.innerHTML = publicPlans.map((p) => {
+          const isSpotAdvertiser = ((p.name || '') + ' ' + (p.display_name || '')).toLowerCase().includes('spot')
+            || ((p.display_name || '').toLowerCase().includes('anunciante'));
+
           const isFeatured = p.name === 'pro' || p.id === 'pro';
 
           const screensText = p.max_devices === -1
             ? '<strong>Telas Ilimitadas</strong>'
             : (p.max_devices === 1 ? '<strong>1 Tela</strong> (Ponto de exibição)' : '<strong>Até ' + p.max_devices + ' Telas</strong>');
+
+          const hardwareText = isSpotAdvertiser
+            ? '<strong>Exibição em tela da rede Arco Indoor</strong>'
+            : (p.max_devices === -1 && hardwareMode === 'client'
+              ? 'Use suas telas ou contrate hardware sob medida'
+              : hw.featureLine);
 
           const storageText = p.max_storage_mb === -1
             ? 'Armazenamento em nuvem ilimitado'
@@ -4360,22 +4888,11 @@
             ? '<strong>Suporte prioritário via WhatsApp</strong>'
             : 'Suporte técnico padrão';
 
-          let yearlyInfo = '';
-          if (isAnnual && hasYearly) {
-            yearlyInfo = '<div style="font-size: 12px; color: #FB923C; margin-top: -8px; margin-bottom: 12px; font-weight: 600;">R$ ' + numFormat.format(p.price_yearly) + ' faturado anualmente</div>';
-          } else if (!isQuote && hasYearly) {
-            yearlyInfo = '<div style="font-size: 12px; color: var(--text-muted); margin-top: -8px; margin-bottom: 12px;">Economize no plano anual</div>';
-          }
-
-          let ctaBtn = '';
-          if (!isQuote) {
-            ctaBtn = '<a href="/app#/register?plan=' + encodeURIComponent(p.id || p.name) + '" class="btn ' + (isFeatured ? 'btn-glow-primary' : 'btn-glass') + '" style="width: 100%; margin-top: 16px; border-radius: var(--radius-full);">Assinar Agora</a>';
-          } else {
-            ctaBtn = '<a href="https://wa.me/5547997026699?text=Ol%C3%A1!%20Gostaria%20de%20um%20or%C3%A7amento%20para%20o%20plano%20' + encodeURIComponent(p.display_name || p.name) + '" target="_blank" class="btn btn-whatsapp-pill" style="width: 100%; margin-top: 16px; border-radius: var(--radius-full);">Falar com Consultor</a>';
-          }
-
-          const priceSuffix = !isQuote ? ' <span>/mês</span>' : '';
           const planTitle = p.display_name || p.name;
+          const waContext = isSpotAdvertiser ? 'Anúncio na Rede Arco Indoor' : hw.label;
+          const waText = 'Olá! Gostaria de um orçamento para o plano ' + planTitle + ' (' + waContext + ')';
+          const ctaBtn = '<a href="https://wa.me/5547997026699?text=' + encodeURIComponent(waText) + '" target="_blank" class="btn ' + (isFeatured ? 'btn-glow-primary' : 'btn-glass') + '" style="width: 100%; margin-top: 16px; border-radius: var(--radius-full);">Solicitar Orçamento</a>';
+
           const cardClass = isFeatured ? 'pricing-tier-card featured' : 'pricing-tier-card';
           const featuredBadge = isFeatured ? '<div class="plan-featured-badge">MAIS POPULAR</div>' : '';
 
@@ -4383,15 +4900,16 @@
             + featuredBadge
             + '<div>'
             + '<h3>' + planTitle + '</h3>'
-            + '<div class="price mono-number">' + formattedPrice + priceSuffix + '</div>'
-            + yearlyInfo
+            + '<div class="price mono-number" style="font-size: 24px;">Sob Consulta</div>'
+            + '<div style="font-size: 12px; color: var(--text-muted); margin-top: -8px; margin-bottom: 12px;">Proposta personalizada conforme o projeto</div>'
             + '<ul>'
             + '<li>' + screensText + '</li>'
+            + '<li>' + hardwareText + '</li>'
             + '<li>' + storageText + '</li>'
             + '<li>' + remoteCtrlText + '</li>'
             + '<li>' + remoteUrlText + '</li>'
             + '<li>' + supportText + '</li>'
-            + '<li>Operação 100% offline (cache local)</li>'
+            + '<li>Cache local offline para mídias (widgets online requerem internet)</li>'
             + '</ul>'
             + '</div>'
             + ctaBtn
@@ -4427,6 +4945,29 @@
         btnMonthly?.classList.remove('active');
         indicator?.classList.add('annual');
         renderPlans();
+      });
+
+      const hardwareGroup = document.getElementById('hardwareModeGroup');
+      const hardwareCaption = document.getElementById('hardwareModeCaption');
+      const hardwareButtons = Array.from(document.querySelectorAll('#hardwareModeGroup .hardware-option-btn'));
+
+      hardwareButtons.forEach((btn, idx) => {
+        btn.addEventListener('click', () => {
+          hardwareMode = btn.getAttribute('data-hardware') || 'client';
+          hardwareGroup?.style.setProperty('--active-index', String(idx));
+          hardwareButtons.forEach(b => {
+            const isActive = b === btn;
+            b.classList.toggle('active', isActive);
+            b.setAttribute('aria-checked', isActive ? 'true' : 'false');
+            b.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+          });
+          if (hardwareCaption) {
+            const badge = btn.getAttribute('data-badge') || '';
+            const desc = btn.getAttribute('data-desc') || '';
+            hardwareCaption.innerHTML = (badge ? `<strong>${badge}</strong> ` : '') + desc;
+          }
+          renderPlans();
+        });
       });
 
       fetch('/api/subscription/plans')
