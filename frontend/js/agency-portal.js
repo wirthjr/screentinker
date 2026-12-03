@@ -39,7 +39,7 @@
     const res = await fetch('/api/agency' + path, Object.assign({}, opts, { headers }));
     if (res.status === 401 || res.status === 403) {
       clearKey();
-      showEntry('That access key is invalid, revoked, or expired. Paste it again.');
+      showEntry('Esta chave de acesso é inválida, foi revogada ou expirou. Cole novamente.');
       throw new Error('auth');
     }
     return res;
@@ -53,7 +53,7 @@
     const sel = $('plSelect');
     sel.innerHTML = playlists.length
       ? playlists.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('')
-      : '<option value="">No playlists designated — ask your contact</option>';
+      : '<option value="">Nenhuma playlist atribuída — solicite ao seu contato</option>';
     showPortal();
     portalMsg('', '');
     // #73: the placement card reacts to the playlist selector - "where does THIS playlist go?"
@@ -75,7 +75,7 @@
     const ids = new Set(folders.map(f => f.id));
     const descendants = folders.filter(f => f.parent_id && ids.has(f.parent_id)); // exclude the root
     if (!descendants.length) { row.style.display = 'none'; return; }
-    sel.innerHTML = '<option value="">Main folder</option>'
+    sel.innerHTML = '<option value="">Pasta principal</option>'
       + descendants.map(f => `<option value="${escapeHtml(f.id)}">${escapeHtml(f.name)}</option>`).join('');
     row.style.display = 'block';
   }
@@ -90,7 +90,7 @@
     try { layouts = await (await agencyFetch('/playlists/' + encodeURIComponent(playlistId) + '/layout')).json(); } catch (e) { return; }
     card.style.display = 'block';
     if (!layouts.length) {
-      view.innerHTML = '<p class="pill">This playlist plays full-screen — design for the full display.</p>';
+      view.innerHTML = '<p class="pill">Esta playlist roda em tela cheia — crie a arte para a resolução total da tela.</p>';
       return;
     }
     view.innerHTML = layouts.map(l => {
@@ -104,7 +104,7 @@
           + `border:2px solid ${isMine ? 'var(--accent)' : 'var(--border)'};box-sizing:border-box;`
           + `background:${isMine ? 'rgba(79,140,255,.20)' : 'transparent'};display:flex;align-items:center;justify-content:center;`
           + `text-align:center;overflow:hidden;font-size:11px;color:${isMine ? '#fff' : 'var(--muted)'}">`
-          + `<span>${escapeHtml(z.name)}${isMine ? `<br><strong>YOUR ZONE</strong><br>${wpx}×${hpx}px` : ''}</span></div>`;
+          + `<span>${escapeHtml(z.name)}${isMine ? `<br><strong>SUA ZONA</strong><br>${wpx}×${hpx}px` : ''}</span></div>`;
       }).join('');
       return `<div style="margin-bottom:16px">`
         + `<div class="pill" style="margin-bottom:6px">${escapeHtml(l.name)} · ${l.width}×${l.height}</div>`
@@ -130,28 +130,28 @@
     const file = $('fileInput').files[0];
     if (!file) return;
     $('uploadBtn').disabled = true;
-    portalMsg('Uploading…', 'ok');
+    portalMsg('Enviando…', 'ok');
     try {
       const fd = new FormData();
       fd.append('file', file);
       const folderId = $('folderSelect') && $('folderSelect').value;
       if (folderId) fd.append('folder_id', folderId); // #158: a subfolder of the bound folder; empty = the bound default
       const res = await agencyFetch('/content', { method: 'POST', body: fd });
-      if (!res.ok) { portalMsg('Upload failed. Try again.', 'err'); return; }
+      if (!res.ok) { portalMsg('Falha no envio. Tente novamente.', 'err'); return; }
       const content = await res.json();
       uploadedContentId = content.id;
-      $('uploadInfo').textContent = 'Uploaded: ' + (content.filename || content.id);
+      $('uploadInfo').textContent = 'Enviado: ' + (content.filename || content.id);
       $('scheduleBtn').disabled = false;
-      portalMsg('Uploaded. Now schedule it below.', 'ok');
+      portalMsg('Arquivo enviado. Agora agende abaixo.', 'ok');
     } catch (e) { /* auth already handled */ }
     finally { if (getKey()) $('uploadBtn').disabled = false; }
   });
 
   // ---- schedule ----
   $('scheduleBtn').addEventListener('click', async () => {
-    if (!uploadedContentId) return portalMsg('Upload a file first.', 'err');
+    if (!uploadedContentId) return portalMsg('Envie um arquivo primeiro.', 'err');
     const playlistId = $('plSelect').value;
-    if (!playlistId) return portalMsg('No playlist available to schedule on.', 'err');
+    if (!playlistId) return portalMsg('Nenhuma playlist disponível para agendamento.', 'err');
     const body = { content_id: uploadedContentId };
     if ($('startDate').value) body.start_date = $('startDate').value;
     if ($('endDate').value) body.end_date = $('endDate').value;
@@ -164,11 +164,11 @@
       });
       if (!res.ok) {
         const e = await res.json().catch(() => ({}));
-        portalMsg(e.error || 'Could not add to the playlist.', 'err');
+        portalMsg(e.error || 'Não foi possível adicionar à playlist.', 'err');
         $('scheduleBtn').disabled = false;
         return;
       }
-      portalMsg('Added as a draft — your contact will publish it. You can upload another.', 'ok');
+      portalMsg('Adicionado como rascunho — seu contato fará a publicação. Você pode enviar outro arquivo.', 'ok');
       uploadedContentId = null;
       $('uploadInfo').textContent = '';
       $('fileInput').value = '';
